@@ -1,0 +1,87 @@
+# Pilotline
+
+Find out what a coding agent can do alone in your repository, before you let it.
+
+Pilotline takes changes that your team already made, gives the same requests to an agent, and checks its work with the tests your team wrote. It then reports how the agent did by type and size of work.
+
+> **Status:** early. The `trial` command works. Setting up a full software factory from the results is planned and does not exist yet. The name is provisional.
+
+## What you need
+
+- Node.js 20 or later, and git
+- Docker, unless you choose to run the project's code directly on your computer
+- [Claude Code](https://code.claude.com/docs), signed in on the command line, or another agent that you can start with a command
+- A repository with a test suite and past commits that changed both code and tests
+
+## Install
+
+Pilotline is not on npm yet. From this folder:
+
+```sh
+npm install
+npm run build
+npm link
+```
+
+## Run a trial
+
+In the repository you want to test:
+
+```sh
+pilotline trial init     # writes .pilotline/trial.yml
+pilotline trial find     # finds fair tasks among past changes
+pilotline trial run      # runs the agent, after asking you
+pilotline trial report   # prints the latest report again
+```
+
+1. **After `init`, check `setup` and `test`** in `.pilotline/trial.yml`. They are guesses. `setup` must install dependencies inside the working copy, because each run starts from a clean one.
+2. **After `find`, edit each request** in `.pilotline/tasks`. Drafts come from commit messages and are often too vague, or give away the solution. State any exact output that the tests expect, then set `reviewed: true`.
+3. **Before `run`, look at the limit it prints.** Runs cost real money or use up your plan. `--max-total 10` starts no run that could take the total above about $10.
+
+`find` keeps a change only if its tests fail on the old code and pass on the new code. It mixes small, medium and large changes, because easy tasks alone show little.
+
+## How a run works
+
+1. The agent gets the code from just before the change, with no git history.
+2. It can edit files in that copy and run your tests, and nothing else.
+3. Its changes are copied to a clean folder, its tests are replaced with your original ones, and the tests run.
+4. If they pass, a second agent with no tools judges whether the change stays within the request and is ready to merge.
+
+## Reading the report
+
+| Suggestion | Meaning |
+| --- | --- |
+| Could run alone | Every run passed and the reviewer flagged nothing |
+| Needs review | At least 70% of runs passed, but not all, or something was flagged |
+| Keep off limits | Fewer than 70% of runs passed |
+| Not enough tasks | Fewer than 5 different tasks in the group |
+
+These cut-offs are a starting point and have not been validated. Models may also have seen public repositories in training, which makes results look better than they should.
+
+## Using another agent
+
+```yaml
+agent:
+  type: custom
+  command: my-agent --some-flag
+```
+
+The command starts in the working copy with the request on standard input. The path of the script that runs the tests is in `PILOTLINE_TEST`. Pilotline does not restrict a custom agent, cannot see what it costs, and does not run the second review for it.
+
+## Safety
+
+- With `isolation: docker`, your project's code runs in containers without extra privileges. Tests have no network access, but `setup` does.
+- With `isolation: local`, that code runs directly on your computer. Use it only for code you trust.
+- Claude Code itself runs on your computer, not in a container. It is limited to editing the working copy and running the test script.
+- The limit for each run is enforced by Claude Code and can be passed by a small amount.
+- Pilotline sends nothing anywhere itself. Your agent sends code to its model provider.
+
+## Develop
+
+```sh
+npm test   # uses stand-in agents, so it costs nothing
+```
+
+## License
+
+[Apache 2.0](LICENSE)

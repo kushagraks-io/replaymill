@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { globs } from "../dist/config.js";
+import { report, suggest } from "../dist/report.js";
+import { draftRequest, guessType, sizeOf, spread, toTask } from "../dist/tasks.js";
+
+test("globs match test files at any depth", () => {
+  const m = globs(["**/tests/**", "**/*.test.*", "docs/*.md"]);
+  for (const p of ["tests/a.py", "pkg/tests/deep/a.py", "a.test.ts", "src/a.test.ts", "docs/x.md"]) assert.ok(m(p), p);
+  for (const p of ["src/contests/a.py", "atest.ts", "docs/sub/x.md", "tests"]) assert.ok(!m(p), p);
+});
+
+test("types, sizes and requests come from the change", () => {
+  assert.equal(guessType("Fix crash on empty input"), "bug fix");
+  assert.equal(guessType("Add prefix option"), "feature");
+  assert.equal(guessType("Bump minimum version"), "maintenance");
+  assert.equal(guessType("Update address format"), "maintenance");
+  assert.equal(sizeOf([{ path: "a", lines: 20 }]), "small");
+  assert.equal(sizeOf([{ path: "a", lines: 21 }]), "medium");
+  assert.equal(sizeOf([{ path: "a", lines: 101 }]), "large");
+  const c = { commit: "a".repeat(40), subject: "Fix it (#12)", body: "Details\n\nCo-authored-by: X <x@example.com>\n", code: [], size: "small" };
+  assert.equal(draftRequest(c), "Fix it\n\nDetails");
+  assert.equal(toTask(c).id, "pr-12");
+  const merge = { ...c, subject: "Merge pull request #7 from x/y", body: "Add thing\n" };
+  assert.deepEqual([toTask(merge).id, toTask(merge).type, toTask(merge).request], ["pr-7", "feature", "Add thing"]);
+});
+
+test("spread mixes sizes", () => {
+  const list = ["small", "small", "small", "large", "medium"].map((size, i) => ({ size, commit: String(i) }));
+  assert.deepEqual(spread(list).map((c) => c.size), ["large", "medium", "small", "small", "small"]);
+});
+
+const ok = { withinRequest: true, wouldMerge: true, notes: "" };
+const runs = (n, over = {}) => Array.from({ length: n }, (_, i) => ({
+  task: `t${i}`, type: "bug fix", size: "small", attempt: 1, status: "passed", minutes: 1, costUsd: 0.1,
+  extraFiles: [], agentLines: 1, originalLines: 1, review: ok, ...over,
+}));
+
+test("suggestions need enough tasks and a clean review", () => {
+  assert.match(suggest(runs(4)), /Not enough/);
+  assert.match(suggest(runs(1).concat(runs(1), runs(1), runs(1), runs(1))), /Not enough/);
+  assert.equal(suggest(runs(5)), "Could run alone");
+  assert.equal(suggest([...runs(4), { ...runs(5)[4], review: { ...ok, withinRequest: false } }]), "Needs review");
+  assert.match(suggest(runs(5, { review: undefined })), /no second opinion/);
+  assert.equal(suggest([...runs(8), { ...runs(9)[8], status: "failed" }]), "Needs review");
+  assert.equal(suggest([...runs(5, { status: "failed" }), ...runs(6).slice(5)]), "Keep off limits");
+  assert.match(suggest(runs(6, { status: "error" })), /Not enough/);
+});
+
+test("the report warns when tasks are too easy", () => {
+  const t = { startedAt: "now", agent: "x", skipped: 0 };
+  assert.match(report({ ...t, runs: runs(5) }), /too easy/);
+  assert.doesNotMatch(report({ ...t, runs: runs(5, { review: { ...ok, wouldMerge: false } }) }), /too easy/);
+  assert.match(report({ ...t, runs: runs(1, { costUsd: undefined }) }), /cost of some runs is unknown/);
+});

@@ -1,0 +1,17 @@
+{
+  "name": "pilotline",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Test coding agents on your own repository's past changes before you let them work alone.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": { "pilotline": "dist/cli.js" },
+  "files": ["dist"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "rm -rf dist && tsc",
+    "test": "npm run build && node --test 'test/*.test.mjs'"
+  },
+  "dependencies": { "yaml": "^2.9.1" },
+  "devDependencies": { "@types/node": "^22.0.0", "typescript": "^7.1.2" }
+}
