@@ -12,12 +12,12 @@ import { writeFactory } from "./setup.js";
 import { candidates, loadTasks, saveTask, spread, taskExists, toTask } from "./tasks.js";
 import { runTask, verifyTask, type RunResult } from "./trial.js";
 
-const HELP = `Pilotline tests a coding agent on your repository's own past changes,
+const HELP = `Replaymill tests a coding agent on your repository's own past changes,
 then sets up a software factory with limits based on the results.
 
-Usage: pilotline trial <command> [options]
-       pilotline setup
-       pilotline --version
+Usage: replaymill trial <command> [options]
+       replaymill setup
+       replaymill --version
 
 Commands of "trial":
   init      Write ${DIR}/trial.yml with a guess at how to run your tests
@@ -102,7 +102,7 @@ async function find(repo: string, args: string[]) {
     }
   }
   console.log(`\nSaved ${saved} task(s) after checking ${checked}.`);
-  if (saved) console.log(`Next: edit each request in ${DIR}/tasks, then run "pilotline trial run".`);
+  if (saved) console.log(`Next: edit each request in ${DIR}/tasks, then run "replaymill trial run".`);
 }
 
 async function run(repo: string, args: string[]) {
@@ -116,7 +116,7 @@ async function run(repo: string, args: string[]) {
   const config = await loadConfig(repo);
   const attempts = count(values.attempts, 1, "attempts");
   const tasks = await loadTasks(repo, values.task);
-  if (!tasks.length) throw new Error(`No tasks yet. Run "pilotline trial find" first.`);
+  if (!tasks.length) throw new Error(`No tasks yet. Run "replaymill trial find" first.`);
   await checkTools(config, true);
 
   const paid = config.agent.type === "claude";
@@ -131,7 +131,7 @@ async function run(repo: string, args: string[]) {
   const drafts = tasks.filter((t) => !t.reviewed);
   console.log(`${jobs.length} run(s): ${tasks.length} task(s), ${attempts} attempt(s) each.`);
   if (paid) console.log(`Model: ${config.agent.model}. Limit: about $${Math.min(maxTotal, perRun * jobs.length).toFixed(2)} in total. Small tasks usually cost much less.`);
-  else console.log("This uses your own agent command. Pilotline cannot see or limit what it costs.");
+  else console.log("This uses your own agent command. Replaymill cannot see or limit what it costs.");
   if (drafts.length) console.log(`${drafts.length} request(s) are unedited drafts, which can make tasks unfair: ${drafts.map((t) => t.id).join(", ")}`);
   if (config.isolation === "local") console.log("Isolation is off. The project's code runs directly on this computer.");
   if (!values.yes) {
@@ -195,7 +195,7 @@ async function latestResults(repo: string): Promise<TrialResults | undefined> {
 
 async function latest(repo: string) {
   const results = await latestResults(repo);
-  if (!results) throw new Error(`No results yet. Run "pilotline trial run" first.`);
+  if (!results) throw new Error(`No results yet. Run "replaymill trial run" first.`);
   console.log(report(results));
 }
 
@@ -206,7 +206,7 @@ async function setup(repo: string) {
   const results = await latestResults(repo);
   const files = await writeFactory(repo, config, version ?? "latest", results);
   console.log(`Wrote the factory:\n${files.map((f) => `  ${f}`).join("\n")}\n`);
-  if (!results) console.log(`No trial results yet, so .github/factory/policy.md has no proven limits. Run "pilotline trial run" to get them.`);
+  if (!results) console.log(`No trial results yet, so .github/factory/policy.md has no proven limits. Run "replaymill trial run" to get them.`);
   if (!version) console.log("Claude Code is not installed here, so the factory uses its latest version. Set CLAUDE_CODE_VERSION in the workflow to pin it.");
   console.log(`Next: check .github/factory/policy.md, then follow "Turn it on" in .github/factory/README.md. Nothing runs until you do.`);
 }
@@ -236,7 +236,7 @@ async function main() {
   if (command === "init") {
     parseArgs({ args, options: {} });
     const { path, detected } = await initConfig(repo);
-    console.log(`Wrote ${relative(repo, path)}${detected ? `, based on ${detected}` : ""}. Check "setup" and "test", then run "pilotline trial find".`);
+    console.log(`Wrote ${relative(repo, path)}${detected ? `, based on ${detected}` : ""}. Check "setup" and "test", then run "replaymill trial find".`);
   } else if (command === "find") await find(repo, args);
   else if (command === "run") await run(repo, args);
   else {

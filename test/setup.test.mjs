@@ -19,14 +19,14 @@ const put = (path, text, mode) => {
 const git = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd: repo, encoding: "utf8" });
 const read = (...p) => readFileSync(join(root, ...p), "utf8");
 const setup = () => spawnSync(process.execPath, [CLI, "setup"], { cwd: repo, encoding: "utf8", env: { ...process.env, PATH: bin + delimiter + process.env.PATH } });
-const config = (extra = "") => put(join(repo, ".pilotline/trial.yml"), `image: test-image
+const config = (extra = "") => put(join(repo, ".replaymill/trial.yml"), `image: test-image
 setup: "echo installed > 'dep file'"
 test: "test -f 'dep file' && test \\"$MODE\\" = \\"it's on\\" && node tests/run.mjs"
 env: { MODE: "it's on" }
 ${extra}`);
 
 before(() => {
-  root = mkdtempSync(join(tmpdir(), "pilotline-setup-"));
+  root = mkdtempSync(join(tmpdir(), "replaymill-setup-"));
   bin = join(root, "bin");
   // Stand-ins: "docker" runs the command in the mounted folder, "gh" and "claude" record what they were given.
   put(join(bin, "docker"), `#!/usr/bin/env bash

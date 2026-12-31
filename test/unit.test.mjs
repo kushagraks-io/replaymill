@@ -19,7 +19,7 @@ test("--version prints only the package version, outside a git repository", () =
 });
 
 test("help mentions --version, which has no short form", () => {
-  assert.match(cli("--help").stdout, /pilotline --version/);
+  assert.match(cli("--help").stdout, /replaymill --version/);
   assert.equal(cli("-v").status, 2);
 });
 

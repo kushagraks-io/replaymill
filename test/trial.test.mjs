@@ -20,12 +20,12 @@ const cli = (...args) => {
   const r = spawnSync(process.execPath, [CLI, "trial", ...args], { cwd: repo, env, encoding: "utf8" });
   return { ...r, all: r.stdout + r.stderr };
 };
-const config = (extra) => put(".pilotline/trial.yml", `isolation: local
+const config = (extra) => put(".replaymill/trial.yml", `isolation: local
 setup: "mkdir -p deps && echo installed > deps/marker"
 test: "test -f deps/marker && node tests/run.mjs"
 ${extra}`);
 const results = () => {
-  const dir = join(repo, ".pilotline/results");
+  const dir = join(repo, ".replaymill/results");
   const last = join(dir, readdirSync(dir).sort().at(-1));
   return { dir: last, ...JSON.parse(readFileSync(join(last, "results.json"), "utf8")) };
 };
@@ -36,7 +36,7 @@ const custom = (script) => {
 const FIX = "echo 'export const add = (a, b) => a + b;' > src/add.mjs\n";
 
 before(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), "pilotline-test-")));
+  root = realpathSync(mkdtempSync(join(tmpdir(), "replaymill-test-")));
   repo = join(root, "repo");
   mkdirSync(repo);
   env = { ...process.env, XDG_CACHE_HOME: join(root, "cache"), SECRET_KEY: "hunter2" };
@@ -53,7 +53,7 @@ before(() => {
   git("add", "."); git("commit", "-qm", "Add comment (#3)");
 });
 after(() => rmSync(root, { recursive: true, force: true }));
-beforeEach(() => rmSync(join(repo, ".pilotline/results"), { recursive: true, force: true }));
+beforeEach(() => rmSync(join(repo, ".replaymill/results"), { recursive: true, force: true }));
 
 test("init writes a config once", () => {
   assert.equal(cli("init").status, 0);
@@ -65,15 +65,15 @@ test("find keeps only changes whose tests fail before and pass after", () => {
   const r = cli("find");
   assert.equal(r.status, 0, r.all);
   assert.match(r.stdout, /skip {2}pr-3: tests already pass/);
-  assert.deepEqual(readdirSync(join(repo, ".pilotline/tasks")), ["pr-2.yml"]);
-  assert.match(readFileSync(join(repo, ".pilotline/tasks/pr-2.yml"), "utf8"), /type: bug fix[\s\S]*reviewed: false/);
+  assert.deepEqual(readdirSync(join(repo, ".replaymill/tasks")), ["pr-2.yml"]);
+  assert.match(readFileSync(join(repo, ".replaymill/tasks/pr-2.yml"), "utf8"), /type: bug fix[\s\S]*reviewed: false/);
 });
 
 test("find --commit checks only the named change", () => {
   const r = cli("find", "--commit", "0000000");
   assert.equal(r.status, 1, r.all);
   assert.match(r.stderr, /Not among the changes to code and tests: 0000000/);
-  rmSync(join(repo, ".pilotline/tasks/pr-2.yml"));
+  rmSync(join(repo, ".replaymill/tasks/pr-2.yml"));
   const id = execFileSync("git", ["-C", repo, "log", "--format=%h", "--grep=#2", "-1"], { encoding: "utf8" }).trim();
   const ok = cli("find", "--commit", id);
   assert.equal(ok.status, 0, ok.all);
@@ -82,7 +82,7 @@ test("find --commit checks only the named change", () => {
 
 test("a correct change passes, and the agent sees no history or original tests", () => {
   custom(`cat > "${root}/prompt"; ls -a > "${root}/seen"; cat tests/run.mjs >> "${root}/seen"; git log > "${root}/log" 2>&1
-"$PILOTLINE_TEST" || exit 9\n${FIX}`);
+"$REPLAYMILL_TEST" || exit 9\n${FIX}`);
   const r = cli("run", "--yes");
   assert.equal(r.status, 0, r.all);
   const { runs: [run] } = results();
@@ -93,7 +93,7 @@ test("a correct change passes, and the agent sees no history or original tests",
   assert.doesNotMatch(seen, /\.git\n|add\(2, 2\)/);
   assert.match(readFileSync(join(root, "log"), "utf8"), /not a git repository/);
   assert.match(readFileSync(join(root, "prompt"), "utf8"), /^Fix add for positive numbers\n/);
-  assert.deepEqual(readdirSync(join(root, "cache/pilotline")), [], "working copies are removed");
+  assert.deepEqual(readdirSync(join(root, "cache/replaymill")), [], "working copies are removed");
 });
 
 test("weakened tests do not help, and leftovers do not reach scoring", () => {
@@ -121,7 +121,7 @@ test("git settings planted by the agent do not run", () => {
 
 test("project code does not see the caller's environment", () => {
   custom(FIX);
-  put(".pilotline/trial.yml", readFileSync(join(repo, ".pilotline/trial.yml"), "utf8")
+  put(".replaymill/trial.yml", readFileSync(join(repo, ".replaymill/trial.yml"), "utf8")
     .replace("test -f deps/marker &&", "test -z \\\"$SECRET_KEY\\\" &&"));
   cli("run", "--yes");
   assert.equal(results().runs[0].status, "passed");
@@ -140,7 +140,7 @@ test("nothing runs without a yes", () => {
   const r = cli("run");
   assert.equal(r.status, 2);
   assert.match(r.stderr, /--yes/);
-  assert.ok(!existsSync(join(repo, ".pilotline/results")));
+  assert.ok(!existsSync(join(repo, ".replaymill/results")));
 });
 
 const fakeClaude = (body) => {
@@ -231,7 +231,7 @@ ${FIX.trim()}; ${done}`), approve);
   assert.equal(run.costUnknown, undefined);
   assert.deepEqual(run.extraFiles, []);
   assert.doesNotMatch(readFileSync(join(root, "leftovers"), "utf8"), /leftover/);
-  assert.deepEqual(readdirSync(join(root, "cache/pilotline")), []);
+  assert.deepEqual(readdirSync(join(root, "cache/replaymill")), []);
 });
 
 test("a lasting temporary error stops after 3 tries", async () => {
@@ -297,7 +297,7 @@ test("a retry needs room under --max-total, and an unknown cost counts as a full
 });
 
 test("a cache path with a space is not used, because the agent could not run the tests from it", () => {
-  custom(`echo "$PILOTLINE_TEST" > "${root}/path"\n${FIX}`);
+  custom(`echo "$REPLAYMILL_TEST" > "${root}/path"\n${FIX}`);
   env.XDG_CACHE_HOME = join(root, "my cache");
   const r = cli("run", "--yes");
   assert.equal(r.status, 0, r.all);

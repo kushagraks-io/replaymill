@@ -75,7 +75,7 @@ export async function runAgent(config: Config, request: string, dir: string, tes
   if (config.agent.type === "custom") {
     const r = await exec("sh", ["-c", config.agent.command!], {
       cwd: dir, input: prompt, timeoutMs: config.agentTimeoutMinutes * 60_000,
-      env: { ...process.env, PILOTLINE_TEST: testScript },
+      env: { ...process.env, REPLAYMILL_TEST: testScript },
     });
     const problem = r.timedOut ? `stopped after ${config.agentTimeoutMinutes} minutes`
       : r.code !== 0 ? (r.stderr.trim().slice(-500) || `exit code ${r.code}`) : undefined;

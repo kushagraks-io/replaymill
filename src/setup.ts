@@ -44,7 +44,7 @@ export function levels(trial?: TrialResults): string {
 export async function writeFactory(repo: string, config: Config, claudeVersion: string, trial?: TrialResults): Promise<string[]> {
   if (config.agent.type !== "claude") throw new Error("The factory works only with Claude Code for now.");
   if (config.isolation !== "docker") {
-    throw new Error("The factory runs your tests in Docker. Set isolation to docker and choose an image in .pilotline/trial.yml first.");
+    throw new Error("The factory runs your tests in Docker. Set isolation to docker and choose an image in .replaymill/trial.yml first.");
   }
   const taken = Object.values(FILES).filter((p) => existsSync(join(repo, p)));
   if (taken.length) throw new Error(`Nothing was written, because these files already exist: ${taken.join(", ")}`);
