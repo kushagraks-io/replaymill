@@ -8,7 +8,7 @@ import { git, put } from "./sample.mjs";
 
 /** Evaluates the small part of GitHub's expression language that the workflow uses. */
 function evaluate(expression, context, status = {}) {
-  const tokens = expression.match(/'[^']*'|\|\||&&|==|!=|!|[()]|[\w.-]+/g) ?? [];
+  const tokens = expression.match(/'[^']*'|\|\||&&|==|!=|!|[(),]|[\w.*-]+/g) ?? [];
   if (tokens.join("") !== expression.replace(/\s+/g, "")) throw new Error(`Cannot read the expression: ${expression}`);
   const value = () => {
     const t = tokens.shift();
@@ -17,13 +17,17 @@ function evaluate(expression, context, status = {}) {
     if (t.startsWith("'")) return t.slice(1, -1);
     if (tokens[0] === "(") {
       tokens.shift();
-      const args = tokens[0] === ")" ? [] : [or()];
+      const args = [];
+      while (tokens[0] !== ")") { args.push(or()); if (tokens[0] === ",") tokens.shift(); }
       tokens.shift();
+      if (t === "contains") return args[0].includes(args[1]);
       if (t === "toJSON") return JSON.stringify(args[0]);
       if (t in status) return status[t];
       throw new Error(`Unknown function: ${t}`);
     }
-    return t.split(".").reduce((o, k) => o?.[k], context) ?? "";
+    // "needs.*.result" is the list of all results.
+    const get = (o, [k, ...rest]) => (k === undefined ? o : k === "*" ? Object.values(o).map((v) => get(v, rest)) : get(o?.[k], rest));
+    return get(context, t.split(".")) ?? "";
   };
   const compare = () => {
     const a = value();
