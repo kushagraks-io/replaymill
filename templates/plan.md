@@ -8,5 +8,5 @@ Set "ready" to false when:
 Do not ask about details that any careful developer would settle alone.
 
 - reason: one or two short sentences for the person who wrote the request.
-- questions: what that person must answer. Leave it empty when "ready" is true.
+- questions: at most three, the most important first, in plain words. End each with the answer you suggest, so that the person can simply agree. Leave it empty when "ready" is true.
 - plan: when "ready" is true, a short list of the files to change and how, and the tests to add. Otherwise leave it empty.

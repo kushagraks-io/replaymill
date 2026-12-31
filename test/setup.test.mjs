@@ -178,7 +178,7 @@ test("an unclear request gets questions, not a build", linux, () => {
   ok(step("plan", { AGENT: answer({ ready: false, reason: "Too vague.", questions: ["How often?"], plan: "" }) }));
   assert.equal(read("output"), "ready=false\n");
   ok(step("ask"));
-  assert.match(read("body.md"), /Too vague\.\n\n- How often\?/);
+  assert.match(read("body.md"), /Too vague\.\n\n- How often\?[\s\S]*\$0\.25/);
 });
 
 test("failing tests, forbidden files, empty work and agent errors all stop it", linux, () => {
