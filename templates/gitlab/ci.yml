@@ -1,0 +1,12 @@
+# Runs your own pipelines, as if .gitlab-ci.yml were still the configuration file.
+include:
+  - local: .gitlab-ci.yml
+    rules:
+      - exists: [.gitlab-ci.yml]
+
+# Never runs. It keeps this file valid in a project without a .gitlab-ci.yml.
+factory-placeholder:
+  stage: .pre
+  script: "true"
+  rules:
+    - when: never

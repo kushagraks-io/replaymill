@@ -1,0 +1,132 @@
+# The software factory: turns an issue into a draft merge request. A person merges.
+# The steps are in factory.sh, and platform.sh holds the parts that depend on GitLab.
+#
+# No job has both an agent and the token that can write to this project,
+# and the project's code never runs in a container that can see a credential.
+workflow:
+  name: "Software factory: issue #$FACTORY_ISSUE"
+
+stages: [issue, plan, build, check, review, publish, report]
+
+variables:
+  FACTORY_MODEL: {{model}}
+  # The planner, the builder and the reviewer each stop at about this amount in US dollars.
+  FACTORY_BUDGET_USD: "{{budget}}"
+  CLAUDE_CODE_VERSION: "{{claudeVersion}}"
+  GIT_DEPTH: "1"
+
+.job:
+  image: node:22-trixie
+  before_script:
+    - apt-get update -qq && apt-get install -qq -y jq > /dev/null
+
+# Jobs with an agent. Only these can see the Claude credential.
+.agent:
+  extends: .job
+  environment: { name: factory/agent, action: access }
+  before_script:
+    - !reference [.job, before_script]
+    - npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+
+# Jobs that read or write issues, branches and merge requests. Only these can see FACTORY_GITLAB_TOKEN.
+.repository:
+  extends: .job
+  environment: { name: factory/repository, action: access }
+
+# Jobs that run the project's code, in containers of their own.
+.docker:
+  services:
+    - name: docker:29-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: /certs
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: /certs/client
+
+.wait-for-docker:
+  script:
+    - apt-get install -qq -y docker-cli > /dev/null
+    - for i in $(seq 60); do docker info > /dev/null 2>&1 && break; sleep 1; done
+    - docker info > /dev/null
+
+issue:
+  extends: .repository
+  stage: issue
+  timeout: 5 minutes
+  script:
+    - bash .gitlab/factory/factory.sh issue
+  artifacts:
+    paths: [.factory-temp/factory/issue]
+    access: developer
+    expire_in: 1 week
+
+plan:
+  extends: .agent
+  stage: plan
+  timeout: {{agentJobMinutes}} minutes
+  dependencies: [issue]
+  script:
+    - bash .gitlab/factory/factory.sh plan
+  artifacts:
+    # A plan that asks questions stops the pipeline, and the job "report" needs it.
+    when: always
+    paths: [.factory-temp/factory/plan]
+    access: developer
+    expire_in: 1 week
+
+build:
+  extends: [.agent, .docker]
+  stage: build
+  timeout: {{buildMinutes}} minutes
+  dependencies: [plan]
+  before_script:
+    - !reference [.agent, before_script]
+    - !reference [.wait-for-docker, script]
+  script:
+    - bash .gitlab/factory/factory.sh build
+  artifacts:
+    paths: [.factory-temp/factory/build]
+    access: developer
+    expire_in: 1 week
+
+check:
+  extends: [.job, .docker]
+  stage: check
+  timeout: {{checkMinutes}} minutes
+  dependencies: [build]
+  before_script:
+    - !reference [.job, before_script]
+    - !reference [.wait-for-docker, script]
+  script:
+    - bash .gitlab/factory/factory.sh check
+
+review:
+  extends: .agent
+  stage: review
+  timeout: {{agentJobMinutes}} minutes
+  dependencies: [plan, build]
+  script:
+    - bash .gitlab/factory/factory.sh review
+  artifacts:
+    paths: [.factory-temp/factory/review]
+    access: developer
+    expire_in: 1 week
+
+publish:
+  extends: .repository
+  stage: publish
+  timeout: 10 minutes
+  dependencies: [issue, plan, build, review]
+  script:
+    - bash .gitlab/factory/factory.sh publish
+
+# Asks the planner's questions on the issue, or says which step failed.
+report:
+  extends: .repository
+  stage: report
+  timeout: 5 minutes
+  dependencies: [plan]
+  when: on_failure
+  script:
+    - bash .gitlab/factory/factory.sh report

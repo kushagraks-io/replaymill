@@ -1,0 +1,18 @@
+# The CI/CD configuration of this project. It keeps the software factory apart from your own pipelines.
+# In Settings > CI/CD > General pipelines, the CI/CD configuration file must be .gitlab/replaymill.yml.
+spec:
+  inputs:
+    run:
+      description: "ci: your own .gitlab-ci.yml. factory: turn an issue into a merge request. start: used by the webhook."
+      options: [ci, start, factory]
+      default: ci
+    issue:
+      description: "For factory: the number of an issue that has the label factory."
+      regex: ^[0-9]*$
+      default: ""
+---
+include:
+  - local: .gitlab/factory/$[[ inputs.run ]].yml
+
+variables:
+  FACTORY_ISSUE: "$[[ inputs.issue ]]"

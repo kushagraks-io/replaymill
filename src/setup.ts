@@ -7,17 +7,54 @@ import { suggest, type TrialResults } from "./report.js";
 
 const TEMPLATES = new URL("../templates/", import.meta.url);
 
-/** Where each template goes in the repository. */
-const FILES: Record<string, string> = {
-  "factory.yml": ".github/workflows/factory.yml",
-  "factory.sh": ".github/factory/factory.sh",
-  "sandbox.sh": ".github/factory/sandbox.sh",
-  "plan.md": ".github/factory/plan.md",
-  "build.md": ".github/factory/build.md",
-  "review.md": ".github/factory/review.md",
-  "policy.md": ".github/factory/policy.md",
-  "README.md": ".github/factory/README.md",
-};
+interface Platform {
+  /** The folder of the factory. Shared templates go here. */
+  dir: string;
+  /** The platform's own templates, and where each one goes. */
+  files: Record<string, string>;
+  /** What the factory may not change, in words. platform.sh has the list that it enforces. */
+  protected: string;
+}
+
+const SHARED = ["factory.sh", "sandbox.sh", "plan.md", "build.md", "review.md", "policy.md"];
+
+/**
+ * To add a platform, add an entry here and a folder in templates. Its platform.sh
+ * defines what factory.sh uses, and its other files start the steps.
+ */
+const PLATFORMS = {
+  github: {
+    dir: ".github/factory",
+    files: {
+      "factory.yml": ".github/workflows/factory.yml",
+      "platform.sh": ".github/factory/platform.sh",
+      "README.md": ".github/factory/README.md",
+    },
+    protected: ".github or .replaymill",
+  },
+  gitlab: {
+    dir: ".gitlab/factory",
+    files: {
+      "replaymill.yml": ".gitlab/replaymill.yml",
+      "ci.yml": ".gitlab/factory/ci.yml",
+      "start.yml": ".gitlab/factory/start.yml",
+      "factory.yml": ".gitlab/factory/factory.yml",
+      "platform.sh": ".gitlab/factory/platform.sh",
+      "README.md": ".gitlab/factory/README.md",
+    },
+    protected: ".gitlab, .gitlab-ci.yml or .replaymill",
+  },
+} satisfies Record<string, Platform>;
+
+export type PlatformName = keyof typeof PLATFORMS;
+export const platformNames = Object.keys(PLATFORMS) as PlatformName[];
+
+/** Guesses the platform from the address of the remote. Undefined means that a person must choose. */
+export function detectPlatform(remote: string | undefined): PlatformName | undefined {
+  if (!remote) return "github";
+  const host = remote.match(/^(?:\w+:\/\/)?(?:[^@/]*@)?([^:/]+)/)?.[1]?.toLowerCase() ?? "";
+  return platformNames.find((name) => host.split(".").includes(name));
+}
 
 /** Turns trial results into the types of work that the planner accepts. */
 export function levels(trial?: TrialResults): string {
@@ -41,12 +78,19 @@ export function levels(trial?: TrialResults): string {
 }
 
 /** Writes the factory into the repository and returns the paths. Never replaces a file. */
-export async function writeFactory(repo: string, config: Config, claudeVersion: string, trial?: TrialResults): Promise<string[]> {
+export async function writeFactory(
+  repo: string, name: PlatformName, config: Config, claudeVersion: string, trial?: TrialResults,
+): Promise<{ files: string[]; dir: string }> {
+  const platform: Platform = PLATFORMS[name];
+  const files = [
+    ...SHARED.map((f) => ({ template: f, path: `${platform.dir}/${f}` })),
+    ...Object.entries(platform.files).map(([f, path]) => ({ template: `${name}/${f}`, path })),
+  ];
   if (config.agent.type !== "claude") throw new Error("The factory works only with Claude Code for now.");
   if (config.isolation !== "docker") {
     throw new Error("The factory runs your tests in Docker. Set isolation to docker and choose an image in .replaymill/trial.yml first.");
   }
-  const taken = Object.values(FILES).filter((p) => existsSync(join(repo, p)));
+  const taken = files.map((f) => f.path).filter((p) => existsSync(join(repo, p)));
   if (taken.length) throw new Error(`Nothing was written, because these files already exist: ${taken.join(", ")}`);
 
   const values: Record<string, string> = {
@@ -55,7 +99,10 @@ export async function writeFactory(repo: string, config: Config, claudeVersion: 
     total: String(Math.round(config.budgetPerRunUsd * 300) / 100),
     claudeVersion,
     agentMinutes: String(config.agentTimeoutMinutes),
-    // Setup, the agent, and the time that GitHub needs to prepare the job.
+    protected: platform.protected,
+    // GitLab's jobs also install their tools in this time.
+    agentJobMinutes: String(config.agentTimeoutMinutes + 5),
+    // Setup, the agent, and the time that the platform needs to prepare the job.
     buildMinutes: String(config.agentTimeoutMinutes + config.testTimeoutMinutes + 10),
     checkMinutes: String(config.testTimeoutMinutes * 2 + 10),
     testMinutes: String(config.testTimeoutMinutes),
@@ -66,17 +113,17 @@ export async function writeFactory(repo: string, config: Config, claudeVersion: 
     env: Object.entries(config.env).map(([k, v]) => `-e ${sh(`${k}=${v}`)}`).join(" "),
     levels: levels(trial),
   };
-  for (const [name, path] of Object.entries(FILES)) {
-    const template = await readFile(new URL(name, TEMPLATES), "utf8");
+  for (const { template, path } of files) {
+    const source = await readFile(new URL(template, TEMPLATES), "utf8");
     // GitHub's own ${{ ... }} expressions have spaces inside the braces, so they never match.
-    const text = template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
-      if (!(key in values)) throw new Error(`Unknown value ${key} in ${name}`);
+    const text = source.replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
+      if (!(key in values)) throw new Error(`Unknown value ${key} in ${template}`);
       return values[key]!;
     });
     const target = join(repo, path);
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, text);
-    if (name.endsWith(".sh")) await chmod(target, 0o755);
+    if (path.endsWith(".sh")) await chmod(target, 0o755);
   }
-  return Object.values(FILES);
+  return { files: files.map((f) => f.path), dir: platform.dir };
 }

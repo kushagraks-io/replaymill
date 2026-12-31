@@ -8,7 +8,7 @@ import { DIR, initConfig, loadConfig, type Config } from "./config.js";
 import { exec, mapLimit } from "./exec.js";
 import { git } from "./git.js";
 import { report, type TrialResults } from "./report.js";
-import { writeFactory } from "./setup.js";
+import { detectPlatform, platformNames, writeFactory, type PlatformName } from "./setup.js";
 import { candidates, loadTasks, saveTask, spread, taskExists, toTask } from "./tasks.js";
 import { runTask, verifyTask, type RunResult } from "./trial.js";
 
@@ -16,7 +16,7 @@ const HELP = `Replaymill tests a coding agent on your repository's own past chan
 then sets up a software factory with limits based on the results.
 
 Usage: replaymill trial <command> [options]
-       replaymill setup
+       replaymill setup [--platform github|gitlab]
        replaymill --version
 
 Commands of "trial":
@@ -34,8 +34,9 @@ Commands of "trial":
               --yes            Do not ask before starting
   report    Print the latest report
 
-"setup" writes a GitHub Actions workflow that turns labeled issues into draft pull
-requests. It uses ${DIR}/trial.yml and the latest trial, and never replaces a file.
+"setup" writes a GitHub Actions workflow or GitLab pipeline that turns labeled issues into
+draft pull requests or merge requests. It uses ${DIR}/trial.yml and the latest trial, and never
+replaces a file. Without --platform, it goes by the address of the remote "origin".
 `;
 
 class UsageError extends Error {}
@@ -199,16 +200,22 @@ async function latest(repo: string) {
   console.log(report(results));
 }
 
-async function setup(repo: string) {
+async function setup(repo: string, args: string[]) {
+  const { values } = parseArgs({ args, options: { platform: { type: "string" } } });
+  const choices = `--platform ${platformNames.join(" or --platform ")}`;
+  if (values.platform !== undefined && !platformNames.includes(values.platform as PlatformName)) throw new UsageError(`Use ${choices}.`);
+  const remote = (await git(["remote", "get-url", "origin"], { cwd: repo }).catch(() => "")).trim();
+  const platform = values.platform as PlatformName | undefined ?? detectPlatform(remote);
+  if (!platform) throw new UsageError(`The address of "origin" does not show whether it is GitHub or GitLab, and other platforms are not supported yet. Use ${choices}.`);
   const config = await loadConfig(repo);
   // The factory uses the same Claude Code version as the trial, so that an update cannot change it unnoticed.
   const version = (await exec("claude", ["--version"]).catch(() => undefined))?.stdout.match(/^\d+\.\d+\.\d+/)?.[0];
   const results = await latestResults(repo);
-  const files = await writeFactory(repo, config, version ?? "latest", results);
+  const { files, dir } = await writeFactory(repo, platform, config, version ?? "latest", results);
   console.log(`Wrote the factory:\n${files.map((f) => `  ${f}`).join("\n")}\n`);
-  if (!results) console.log(`No trial results yet, so .github/factory/policy.md has no proven limits. Run "replaymill trial run" to get them.`);
-  if (!version) console.log("Claude Code is not installed here, so the factory uses its latest version. Set CLAUDE_CODE_VERSION in the workflow to pin it.");
-  console.log(`Next: check .github/factory/policy.md, then follow "Turn it on" in .github/factory/README.md. Nothing runs until you do.`);
+  if (!results) console.log(`No trial results yet, so ${dir}/policy.md has no proven limits. Run "replaymill trial run" to get them.`);
+  if (!version) console.log("Claude Code is not installed here, so the factory uses its latest version. Set CLAUDE_CODE_VERSION in factory.yml to pin it.");
+  console.log(`Next: check ${dir}/policy.md, then follow "Turn it on" in ${dir}/README.md. Nothing runs until you do.`);
 }
 
 async function repoRoot(): Promise<string> {
@@ -227,8 +234,7 @@ async function main() {
   if (area === "setup") {
     const rest = process.argv.slice(3);
     if (rest.includes("--help")) return console.log(HELP);
-    parseArgs({ args: rest, options: {} });
-    return setup(await repoRoot());
+    return setup(await repoRoot(), rest);
   }
   if (area !== "trial" || !["init", "find", "run", "report"].includes(command ?? "") ) throw new UsageError(HELP);
   if (args.includes("--help")) return console.log(HELP);

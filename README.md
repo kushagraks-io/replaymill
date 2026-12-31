@@ -4,9 +4,9 @@ Test AI coding agents on your own past changes, then set up a software factory w
 
 Replaymill takes changes that your team already made, gives the same requests to an agent, and checks its work with the tests your team wrote. It then reports how the agent did by type and size of work.
 
-It can then set up a software factory: a GitHub Actions workflow that turns issues into draft pull requests, with limits based on the trial.
+It can then set up a software factory on GitHub or GitLab: a workflow that turns issues into draft pull requests or merge requests, with limits based on the trial.
 
-> **Status:** early. The `trial` command has been used on one real project. The factory from `setup` has built two small features in this repository, for $0.26 and $0.65. One of them needed a fix by a person before it was merged.
+> **Status:** early. The `trial` command has been used on one real project. The factory from `setup` has built two small features in this repository, for $0.26 and $0.65. One of them needed a fix by a person before it was merged. **The GitLab version is new and has not run on GitLab yet.** It has only been tested with stand-ins for GitLab and the agent.
 
 ## What you need
 
@@ -52,11 +52,18 @@ If Claude Code hits a rate limit, an overloaded or failing server or a network e
 replaymill setup
 ```
 
-This writes `.github/workflows/factory.yml` and the folder `.github/factory`, and never replaces a file. Nothing runs until you add a secret and a label, as the README in that folder explains.
+This writes the factory for the platform that `origin` points to, and never replaces a file. To choose yourself, add `--platform github` or `--platform gitlab`.
 
-An issue with the label `factory` then goes through five steps: plan, build, check, review and draft pull request. The planner refuses types of work that did badly in your trial, and asks on the issue when the request leaves something out. A person merges.
+| Platform | Files | Starts from |
+| --- | --- | --- |
+| GitHub | `.github/workflows/factory.yml` and `.github/factory` | A GitHub Actions workflow |
+| GitLab 19.2 or later | `.gitlab/replaymill.yml` and `.gitlab/factory` | A webhook, or a pipeline that you start by hand |
 
-The factory is plain files in your repository, so it keeps working without Replaymill. It needs GitHub, Claude Code and `isolation: docker`. The trial tests the build and review steps in a similar form, but not the planner.
+Nothing runs until you follow "Turn it on" in the README of that folder.
+
+An issue with the label `factory` then goes through five steps: plan, build, check, review and draft pull request or merge request. The planner refuses types of work that did badly in your trial, and asks on the issue when the request leaves something out. A person merges.
+
+The factory is plain files in your repository, so it keeps working without Replaymill. It needs Claude Code and `isolation: docker`. The trial tests the build and review steps in a similar form, but not the planner.
 
 ## How a run works
 
@@ -100,7 +107,11 @@ The command starts in the working copy with the request on standard input. The p
 npm test   # uses stand-in agents, so it costs nothing
 ```
 
-Issues and pull requests are welcome. Please describe what you ran and what you expected. To report a security problem, see [SECURITY.md](SECURITY.md).
+Issues and pull requests are welcome. Please describe what you ran and what you expected.
+
+To add another platform, such as Azure DevOps or Bitbucket, add a folder in `templates` and an entry in `src/setup.ts`. The steps in `templates/factory.sh` are shared. The new `platform.sh` defines how to read an issue, comment, push and open the change, as the ones for GitHub and GitLab do.
+
+To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## License
 
