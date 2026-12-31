@@ -1,0 +1,54 @@
+# How Pilotline runs this repository's tests and the agent.
+# Check "setup" and "test" before you start: they are guesses.
+
+# Runs once in every working copy, with network access.
+# Install dependencies inside the working copy, not system-wide.
+# The tests of the factory need jq, which this image does not have.
+setup: |
+  set -e
+  npm ci
+  curl -sfL -o node_modules/.bin/jq https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-amd64
+  echo "5942c9b0934e510ee61eb3e30273f1b3fe2590df93933a93d7c58b81d19c8ff5  node_modules/.bin/jq" | sha256sum -c -
+  chmod +x node_modules/.bin/jq
+
+# Must exit with 0 only when every test passes. Runs without network access.
+test: "npm test"
+
+# "docker" keeps the project's code away from your computer.
+# "local" runs it directly on your computer. Use it only for code you trust.
+isolation: docker
+image: "node:22"
+
+# Extra environment variables for setup and tests. Do not put secrets here.
+env: {}
+
+# The original versions of these files are hidden from the agent and used for scoring.
+tests:
+  - "**/test/**"
+  - "**/tests/**"
+  - "**/__tests__/**"
+  - "**/spec/**"
+  - "**/*.test.*"
+  - "**/*.spec.*"
+  - "**/*_test.*"
+  - "**/test_*.py"
+  - "**/conftest.py"
+
+# Files that count as neither code nor tests.
+ignore:
+  - "**/*.md"
+  - "**/*.rst"
+  - "**/docs/**"
+  - ".github/**"
+
+agent:
+  type: claude
+  model: claude-sonnet-5-6
+
+# Ask a second agent whether each change stays within the request. Costs extra.
+review: true
+
+# The agent, and the reviewer, each stop at about this amount in US dollars.
+budgetPerRunUsd: 1
+agentTimeoutMinutes: 15
+testTimeoutMinutes: 10
