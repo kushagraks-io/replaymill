@@ -105,15 +105,9 @@ The command starts in the working copy with the request on standard input. The p
 - The limit for each run is enforced by Claude Code and can be passed by a small amount.
 - Replaymill sends nothing anywhere itself. Your agent sends code to its model provider.
 
-## Develop
+## Contributing
 
-```sh
-npm test   # uses stand-in agents, so it costs nothing
-```
-
-Issues and pull requests are welcome. Please describe what you ran and what you expected.
-
-To add another platform, such as Azure DevOps or Bitbucket, add a folder in `templates` and an entry in `src/setup.ts`. The steps in `templates/factory.sh` are shared. The new `platform.sh` defines how to read an issue, comment, push and open the change, as the ones for GitHub and GitLab do.
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to run the tests and add a platform, and the [good first issues](https://github.com/mkumm14/replaymill/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are small places to start. [ROADMAP.md](ROADMAP.md) shows where the project is going.
 
 To report a security problem, see [SECURITY.md](SECURITY.md).
 
