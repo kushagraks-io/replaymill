@@ -6,22 +6,54 @@ Replaymill takes changes that your team already made, gives the same requests to
 
 It can then set up a software factory on GitHub or GitLab: a workflow that turns issues into draft pull requests or merge requests, with limits based on the trial.
 
-> **Status:** early. The `trial` command has been used on one real project. The factory from `setup` has built two small features in this repository, for $0.26 and $0.65. One of them needed a fix by a person before it was merged. **The GitLab version is new and has not run on GitLab yet.** It has only been tested with stand-ins for GitLab and the agent.
+![An issue labelled "factory" goes through plan, build, check, review and publish in 3 minutes and 3 seconds, and becomes a draft pull request that passed its tests and cost $0.26. A person reviews and merges it.](docs/factory.gif)
 
-## What you need
+*A real run in this repository, sped up and redrawn from its data: [issue 3](https://github.com/mkumm14/replaymill/issues/3) became [pull request 4](https://github.com/mkumm14/replaymill/pull/4).*
+
+## Results so far
+
+All of these used Claude Code with Sonnet 5.6.
+
+| Trial on past changes | Tasks | Runs that passed the original tests | Total cost |
+| --- | --- | --- | --- |
+| [humanize](https://github.com/python-humanize/humanize), small changes | 10 | 16 of 16 | $2.46 |
+| [SeaGOAT](https://github.com/kantord/SeaGOAT), mostly medium bug fixes | 8 | 6 of 8 | $3.44 |
+
+- **Passing tests was not enough.** On humanize, 2 of the 10 changes we read did more than was asked. On SeaGOAT, the AI reviewer turned down 1 of the 6 that passed.
+- **Unclear requests caused both failures.** Each request left out a detail that the hidden tests expected.
+- **The factory has built two small features here**, for $0.26 and $0.65. One needed a fix by a person before it was merged. Given a vague issue, it asked questions and wrote no code.
+
+These are small samples from public projects, which the model may have seen in training. The humanize runs used the same method by hand, before the `trial` command existed. Your own repository will give different results, which is why the tool exists.
+
+> **Status:** early. **The GitLab version of the factory has not run on GitLab yet.** It has only been tested with stand-ins for GitLab and the agent.
+
+## Quick start
+
+You need:
 
 - Node.js 20 or later, and git
-- Docker, unless you choose to run the project's code directly on your computer
-- [Claude Code](https://code.claude.com/docs), signed in on the command line, or another agent that you can start with a command
-- A repository with a test suite and past commits that changed both code and tests
+- Docker, running
+- [Claude Code](https://code.claude.com/docs), signed in on the command line
+- A repository with a test suite, and past commits that changed both code and tests
 
-## Install
+Then, in that repository:
 
 ```sh
 npm install -g replaymill
+
+replaymill trial init             # guesses how to run your tests
+replaymill trial find --count 5   # finds 5 past changes to use as tasks
+replaymill trial run --max-total 5
 ```
 
-To build it from the source instead:
+Before `run`, check `.replaymill/trial.yml` and edit the requests in `.replaymill/tasks`. The first two commands cost nothing. `run` shows its spending limit and asks before it starts. At the end you get a report by type and size of work.
+
+When you know what the agent does well, `replaymill setup` writes the factory into your repository.
+
+Docker and Claude Code are the defaults. You can also [use another agent](#using-another-agent) for the trial, or run the project's code [directly on your computer](#safety).
+
+<details>
+<summary>Build it from the source instead</summary>
 
 ```sh
 git clone https://github.com/mkumm14/replaymill
@@ -31,9 +63,9 @@ npm run build
 npm link
 ```
 
-## Run a trial
+</details>
 
-In the repository you want to test:
+## Run a trial
 
 ```sh
 replaymill trial init     # writes .replaymill/trial.yml
