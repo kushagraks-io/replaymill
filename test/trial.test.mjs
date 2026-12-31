@@ -268,6 +268,11 @@ test("other failures are not tried again", async () => {
   assert.deepEqual(waits, []);
 });
 
+test("a run that breaks counts as a full run, because its cost is unknown", async () => {
+  const { run, waits } = await runDirect(`rm -rf "${root}"/out-*; ${done}`);
+  assert.deepEqual([run.status, run.charge, run.costUnknown, waits], ["error", 0.5, true, []], run.detail);
+});
+
 test("the reviewer tries again without running the agent again", async () => {
   const { run, waits } = await runDirect(counted("agent-calls", `${FIX.trim()}; ${done}`),
     counted("review-calls", `if [ $n -lt 2 ]; then ${apiError("API Error: 500 api_error")}; fi; ${approve}`));

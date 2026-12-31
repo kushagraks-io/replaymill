@@ -94,7 +94,12 @@ export async function runTask(
   };
   const withRetries = async <T extends { costUsd?: number; retryable?: boolean; notRun?: boolean }>(once: () => Promise<T>) => {
     for (let tries = 0; ; tries++) {
-      const r = await once();
+      const r = await once().catch((e: unknown) => {
+        // The agent may have spent money before this, so count the whole budget.
+        result.charge += config.budgetPerRunUsd;
+        result.costUnknown = true;
+        throw e;
+      });
       if (r.notRun) return r;
       const charge = r.costUsd ?? config.budgetPerRunUsd;
       result.charge += charge;
