@@ -17,6 +17,7 @@ then sets up a software factory with limits based on the results.
 
 Usage: pilotline trial <command> [options]
        pilotline setup
+       pilotline --version
 
 Commands of "trial":
   init      Write ${DIR}/trial.yml with a guess at how to run your tests
@@ -211,6 +212,10 @@ async function repoRoot(): Promise<string> {
 async function main() {
   const [area, command, ...args] = process.argv.slice(2);
   if (!area || area === "help" || area === "--help" || area === "-h") return console.log(HELP);
+  if (area === "--version") {
+    const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+    return console.log(pkg.version);
+  }
   if (area === "setup") {
     const rest = process.argv.slice(3);
     if (rest.includes("--help")) return console.log(HELP);
