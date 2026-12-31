@@ -40,14 +40,15 @@ const duration = (minutes: number) => {
   return `${Math.floor(seconds / 60)} min${remainder ? ` ${remainder} s` : ""}`;
 };
 
-const averageTime = (runs: RunResult[]) => duration(runs.reduce((sum, r) => sum + r.minutes, 0) / runs.length);
+const averageTime = (runs: RunResult[]) =>
+  runs.length ? duration(runs.reduce((sum, r) => sum + r.minutes, 0) / runs.length) : "unknown";
 
 function groupTable(title: string, runs: RunResult[], key: (r: RunResult) => string): string {
   const rows = [...new Set(runs.map(key))].sort().map((k) => {
     const g = runs.filter((r) => key(r) === k);
     const judged = g.filter((r) => r.status !== "error");
     const passed = judged.filter((r) => r.status === "passed").length;
-    return `| ${cell(k)} | ${new Set(g.map((r) => r.task)).size} | ${passed} of ${judged.length} | ${g.filter(needsLook).length} | ${cost(g)} | ${averageTime(g)} | ${suggest(g)} |`;
+    return `| ${cell(k)} | ${new Set(g.map((r) => r.task)).size} | ${passed} of ${judged.length} | ${g.filter(needsLook).length} | ${cost(g)} | ${averageTime(judged)} | ${suggest(g)} |`;
   });
   return `## ${title}
 

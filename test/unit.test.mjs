@@ -85,9 +85,9 @@ test("the report shows elapsed time for each run and group averages", () => {
   const [typeTable, sizeTable, everyRun] = result.split(/## By type of work|## By size|## Every run/).slice(1);
   assert.match(typeTable, /\| Average time \|/);
   assert.match(typeTable, /\| bug fix \| 2 \| 1 of 2 \| 0 \| \$0\.10 \| 1 min \|/);
-  assert.match(typeTable, /\| feature \| 2 \| 1 of 1 \| 0 \| \$0\.10 \| 45 s \|/);
+  assert.match(typeTable, /\| feature \| 2 \| 1 of 1 \| 0 \| \$0\.10 \| 0 s \|/);
   assert.match(sizeTable, /\| medium \| 2 \| 1 of 2 \| 0 \| \$0\.10 \| 40 s \|/);
-  assert.match(sizeTable, /\| small \| 2 \| 1 of 1 \| 0 \| \$0\.10 \| 1 min 5 s \|/);
+  assert.match(sizeTable, /\| small \| 2 \| 1 of 1 \| 0 \| \$0\.10 \| 40 s \|/);
   assert.match(everyRun, /\| Time \|/);
   for (const row of [
     "| t0 | 1 | bug fix | small | passed | $0.10 | 40 s | 1 / 1 |  |",
@@ -95,6 +95,11 @@ test("the report shows elapsed time for each run and group averages", () => {
     "| t2 | 1 | feature | small | error | $0.10 | 1 min 30 s | 1 / 1 |  |",
     "| t3 | 1 | feature | medium | passed | $0.10 | 0 s | 1 / 1 |  |",
   ]) assert.ok(everyRun.includes(row), row);
+  const errorsOnly = report({ ...t, runs: runs(2, { status: "error", minutes: 0.025, costUsd: undefined }) });
+  const errorTables = errorsOnly.split("## Every run")[0];
+  assert.match(errorTables, /\| bug fix \| 2 \| 0 of 0 \| 0 \| unknown \| unknown \|/);
+  assert.match(errorTables, /\| small \| 2 \| 0 of 0 \| 0 \| unknown \| unknown \|/);
+  assert.match(errorsOnly.split("## Every run")[1], /\| error \| unknown \| 2 s \|/);
   assert.doesNotMatch(report({ ...t, runs: [] }), /NaN|Infinity/);
 });
 
