@@ -1,9 +1,27 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { globs } from "../dist/config.js";
 import { report, suggest } from "../dist/report.js";
 import { failures } from "../dist/sandbox.js";
 import { draftRequest, guessType, sizeOf, spread, toTask } from "../dist/tasks.js";
+
+const cli = (...args) =>
+  spawnSync(process.execPath, [fileURLToPath(new URL("../dist/cli.js", import.meta.url)), ...args], { cwd: tmpdir(), encoding: "utf8" });
+
+test("--version prints only the package version, outside a git repository", () => {
+  const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const r = cli("--version");
+  assert.deepEqual([r.stdout, r.stderr, r.status], [`${version}\n`, "", 0]);
+});
+
+test("help mentions --version, which has no short form", () => {
+  assert.match(cli("--help").stdout, /pilotline --version/);
+  assert.equal(cli("-v").status, 2);
+});
 
 test("globs match test files at any depth", () => {
   const m = globs(["**/tests/**", "**/*.test.*", "docs/*.md"]);
