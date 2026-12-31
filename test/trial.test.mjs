@@ -193,3 +193,11 @@ test("a trial stops after repeated errors", () => {
     env = saved;
   }
 });
+
+test("a cache path with a space is not used, because the agent could not run the tests from it", () => {
+  custom(`echo "$PILOTLINE_TEST" > "${root}/path"\n${FIX}`);
+  env.XDG_CACHE_HOME = join(root, "my cache");
+  const r = cli("run", "--yes");
+  assert.equal(r.status, 0, r.all);
+  assert.doesNotMatch(readFileSync(join(root, "path"), "utf8").trim(), /\s/);
+});

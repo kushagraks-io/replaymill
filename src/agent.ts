@@ -52,7 +52,7 @@ export function buildPrompt(request: string, testCommand: string): string {
 
 Make this change in the current folder, and add or update tests for it. Do only what is asked.
 To run the tests, use exactly this command: ${testCommand}
-It is the only command you can run.`;
+It is the only command you can run. You cannot delete files, so do not create temporary ones.`;
 }
 
 export async function runAgent(config: Config, request: string, dir: string, testScript: string): Promise<AgentResult> {

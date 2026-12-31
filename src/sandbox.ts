@@ -67,3 +67,12 @@ export class Sandbox {
 export function tail(r: ExecResult, lines = 15): string {
   return `${r.stdout}\n${r.stderr}`.replace(/\x1b\[[0-9;]*m/g, "").trim().split("\n").slice(-lines).join("\n");
 }
+
+/** The names of the failing tests in common formats, or else the last line of the output. */
+export function failures(r: ExecResult): string {
+  const found = tail(r, 5000).split("\n").map((l) => l.trim())
+    .filter((l) => /^(FAILED \S|ERROR \S+::|not ok \d|--- FAIL: |✖ (?!failing tests)|● .+ › |test \S+ \.\.\. FAILED)/.test(l));
+  const names = [...new Set(found)];
+  if (!names.length) return tail(r, 1);
+  return names.slice(0, 3).join("; ") + (names.length > 3 ? `; and ${names.length - 3} more` : "");
+}

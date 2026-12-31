@@ -35,7 +35,7 @@ pilotline trial report   # prints the latest report again
 ```
 
 1. **After `init`, check `setup` and `test`** in `.pilotline/trial.yml`. They are guesses. `setup` must install dependencies inside the working copy, because each run starts from a clean one.
-2. **After `find`, edit each request** in `.pilotline/tasks`. Drafts come from commit messages and are often too vague, or give away the solution. State any exact output that the tests expect, then set `reviewed: true`.
+2. **After `find`, edit each request** in `.pilotline/tasks`. Drafts come from commit messages and are often too vague, or give away the solution. State any exact output, name or timing that the tests expect, then set `reviewed: true`.
 3. **Before `run`, look at the limit it prints.** Runs cost real money or use up your plan. `--max-total 10` starts no run that could take the total above about $10.
 
 `find` keeps a change only if its tests fail on the old code and pass on the new code. It mixes small, medium and large changes, because easy tasks alone show little. To choose the changes yourself, use `--commit <id>`, once for each change.
@@ -53,7 +53,7 @@ pilotline trial report   # prints the latest report again
 | --- | --- |
 | Could run alone | Every run passed and the reviewer flagged nothing |
 | Needs review | At least 70% of runs passed, but not all, or something was flagged |
-| Keep off limits | Fewer than 70% of runs passed |
+| Not ready: check the failures | Fewer than 70% of runs passed. The agent may be at fault, or the request may leave out something the tests expect |
 | Not enough tasks | Fewer than 5 different tasks in the group |
 
 These cut-offs are a starting point and have not been validated. Models may also have seen public repositories in training, which makes results look better than they should.

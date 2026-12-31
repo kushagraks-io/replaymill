@@ -1,10 +1,10 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { runAgent, reviewChange, type Review } from "./agent.js";
 import { globs, type Config } from "./config.js";
 import { git, Snapshots, type FileChange } from "./git.js";
-import { Sandbox, tail } from "./sandbox.js";
+import { failures, Sandbox, tail } from "./sandbox.js";
 import type { Size, Task } from "./tasks.js";
 
 export interface RunResult {
@@ -28,7 +28,9 @@ export interface RunResult {
 
 /** Working copies live outside the repository, so that the agent cannot walk up into it. */
 async function workspace(): Promise<string> {
-  const base = join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "pilotline");
+  let base = join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "pilotline");
+  // The agent may run only one exact command, the path of the test script, so that path cannot need quotes.
+  if (/[^\w./-]/.test(base)) base = join(tmpdir(), "pilotline");
   await mkdir(base, { recursive: true });
   return mkdtemp(join(base, "run-"));
 }
@@ -124,7 +126,7 @@ export async function runTask(
     await save("tests.txt", tail(test, 2000));
     result.status = test.code === 0 ? "passed" : "failed";
     if (test.timedOut) result.detail = "tests hit the time limit";
-    else if (test.code !== 0) result.detail = tail(test, 1);
+    else if (test.code !== 0) result.detail = failures(test);
     if (agent.problem) result.detail = [agent.problem, result.detail].filter(Boolean).join("; ");
 
     if (result.status === "passed" && config.review && config.agent.type === "claude") {

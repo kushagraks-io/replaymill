@@ -20,7 +20,7 @@ export function suggest(runs: RunResult[]): string {
   const tasks = new Set(judged.map((r) => r.task)).size;
   if (tasks < MIN_TASKS) return `Not enough tasks (${tasks} of ${MIN_TASKS})`;
   const passed = judged.filter((r) => r.status === "passed");
-  if (passed.length / judged.length < 0.7) return "Keep off limits";
+  if (passed.length / judged.length < 0.7) return "Not ready: check the failures";
   if (passed.length < judged.length) return "Needs review";
   if (passed.some((r) => !r.review)) return "Needs review (no second opinion)";
   return passed.some(needsLook) ? "Needs review" : "Could run alone";

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { globs } from "../dist/config.js";
 import { report, suggest } from "../dist/report.js";
+import { failures } from "../dist/sandbox.js";
 import { draftRequest, guessType, sizeOf, spread, toTask } from "../dist/tasks.js";
 
 test("globs match test files at any depth", () => {
@@ -43,7 +44,7 @@ test("suggestions need enough tasks and a clean review", () => {
   assert.equal(suggest([...runs(4), { ...runs(5)[4], review: { ...ok, withinRequest: false } }]), "Needs review");
   assert.match(suggest(runs(5, { review: undefined })), /no second opinion/);
   assert.equal(suggest([...runs(8), { ...runs(9)[8], status: "failed" }]), "Needs review");
-  assert.equal(suggest([...runs(5, { status: "failed" }), ...runs(6).slice(5)]), "Keep off limits");
+  assert.equal(suggest([...runs(5, { status: "failed" }), ...runs(6).slice(5)]), "Not ready: check the failures");
   assert.match(suggest(runs(6, { status: "error" })), /Not enough/);
 });
 
@@ -52,4 +53,11 @@ test("the report warns when tasks are too easy", () => {
   assert.match(report({ ...t, runs: runs(5) }), /too easy/);
   assert.doesNotMatch(report({ ...t, runs: runs(5, { review: { ...ok, wouldMerge: false } }) }), /too easy/);
   assert.match(report({ ...t, runs: runs(1, { costUsd: undefined }) }), /cost of some runs is unknown/);
+});
+
+test("failures names the failing tests, not the last line", () => {
+  const r = (stdout) => ({ code: 1, stdout, stderr: "", timedOut: false });
+  assert.equal(failures(r("FAILED tests/test_a.py::test_x - assert 1 > 1\nwarning: unrelated")), "FAILED tests/test_a.py::test_x - assert 1 > 1");
+  assert.equal(failures(r("1\n2 failed")), "2 failed");
+  assert.match(failures(r([1, 2, 3, 4].map((n) => `not ok ${n} - t`).join("\n"))), /; and 1 more$/);
 });
