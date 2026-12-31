@@ -6,7 +6,7 @@ Pilotline takes changes that your team already made, gives the same requests to 
 
 It can then set up a software factory: a GitHub Actions workflow that turns issues into draft pull requests, with limits based on the trial.
 
-> **Status:** early. The `trial` command has been used on one real project. The factory from `setup` has only been tested with stand-in agents, not yet on GitHub. The name is provisional.
+> **Status:** early. The `trial` command has been used on one real project. The factory from `setup` has handled two issues on GitHub: it built a clear one, and asked about a vague one. The name is provisional.
 
 ## What you need
 

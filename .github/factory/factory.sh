@@ -81,6 +81,7 @@ plan() {
 ask() {
   jq -r '"The factory has not started on this issue.\n\n" + .reason + "\n\n" + ([.questions[] | "- " + .] | join("\n"))
     + "\n\nTo try again, edit the issue, then remove the label `factory` and add it back."' "$out/plan/plan.json" | quiet > "$tmp/comment.md"
+  printf '\n**Cost:** $%s, as reported by Claude Code. [See the run](%s).\n' "$(jq '. * 100 | round / 100' "$out/plan/cost")" "$run_url" >> "$tmp/comment.md"
   gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body-file "$tmp/comment.md"
 }
 
