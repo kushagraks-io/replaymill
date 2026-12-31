@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { Config } from "./config.js";
 import { exec, type ExecResult } from "./exec.js";
 
-const sh = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+export const sh = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 
 /** Runs the project's own commands, in Docker unless the config says otherwise. */
 export class Sandbox {

@@ -4,7 +4,9 @@ Find out what a coding agent can do alone in your repository, before you let it.
 
 Pilotline takes changes that your team already made, gives the same requests to an agent, and checks its work with the tests your team wrote. It then reports how the agent did by type and size of work.
 
-> **Status:** early. The `trial` command works. Setting up a full software factory from the results is planned and does not exist yet. The name is provisional.
+It can then set up a software factory: a GitHub Actions workflow that turns issues into draft pull requests, with limits based on the trial.
+
+> **Status:** early. The `trial` command has been used on one real project. The factory from `setup` has only been tested with stand-in agents, not yet on GitHub. The name is provisional.
 
 ## What you need
 
@@ -39,6 +41,18 @@ pilotline trial report   # prints the latest report again
 3. **Before `run`, look at the limit it prints.** Runs cost real money or use up your plan. `--max-total 10` starts no run that could take the total above about $10.
 
 `find` keeps a change only if its tests fail on the old code and pass on the new code. It mixes small, medium and large changes, because easy tasks alone show little. To choose the changes yourself, use `--commit <id>`, once for each change.
+
+## Set up the factory
+
+```sh
+pilotline setup
+```
+
+This writes `.github/workflows/factory.yml` and the folder `.github/factory`, and never replaces a file. Nothing runs until you add a secret and a label, as the README in that folder explains.
+
+An issue with the label `factory` then goes through five steps: plan, build, check, review and draft pull request. The planner refuses types of work that did badly in your trial, and asks on the issue when the request leaves something out. A person merges.
+
+The factory is plain files in your repository, so it keeps working without Pilotline. It needs GitHub, Claude Code and `isolation: docker`. The trial tests the build and review steps in a similar form, but not the planner.
 
 ## How a run works
 
