@@ -194,5 +194,5 @@ test("failing tests, forbidden files, empty work and agent errors all stop it", 
   assert.doesNotMatch(failed.all, /::set-env/);
   assert.match(step("plan", { AGENT: PLAN, ANTHROPIC_API_KEY: "" }).all, /Add the secret/);
   ok(step("failed", { RESULTS: JSON.stringify({ plan: { result: "success" }, check: { result: "failure" } }) }));
-  assert.match(read("gh.log"), /stopped at this step: \*\*check\*\*/);
+  assert.match(read("body.md"), /stopped at this step: \*\*check\*\*\. No pull request was opened/);
 });

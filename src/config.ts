@@ -35,7 +35,7 @@ const DEFAULTS: Omit<Config, "setup" | "test"> = {
     "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**",
     "**/*.test.*", "**/*.spec.*", "**/*_test.*", "**/test_*.py", "**/conftest.py",
   ],
-  ignore: ["**/*.md", "**/*.rst", "**/docs/**", ".github/**"],
+  ignore: ["**/*.md", "**/*.rst", "**/docs/**", ".github/**", ".gitlab/**", ".gitlab-ci.yml"],
   isolation: "docker",
   image: "",
   env: {},

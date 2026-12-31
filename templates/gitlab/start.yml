@@ -1,0 +1,13 @@
+# Runs for every issue event that the webhook sends, and starts the factory if the event added the label "factory".
+workflow:
+  name: "Software factory: issue event"
+
+start:
+  image: node:22-trixie
+  timeout: 5 minutes
+  variables:
+    GIT_DEPTH: "1"
+  environment: { name: factory/repository, action: access }
+  script:
+    - apt-get update -qq && apt-get install -qq -y jq > /dev/null
+    - bash .gitlab/factory/factory.sh start
