@@ -8,13 +8,17 @@ import { DIR, initConfig, loadConfig, type Config } from "./config.js";
 import { exec, mapLimit } from "./exec.js";
 import { git } from "./git.js";
 import { report, type TrialResults } from "./report.js";
+import { writeFactory } from "./setup.js";
 import { candidates, loadTasks, saveTask, spread, taskExists, toTask } from "./tasks.js";
 import { runTask, verifyTask, type RunResult } from "./trial.js";
 
-const HELP = `Pilotline tests a coding agent on your repository's own past changes.
+const HELP = `Pilotline tests a coding agent on your repository's own past changes,
+then sets up a software factory with limits based on the results.
 
 Usage: pilotline trial <command> [options]
+       pilotline setup
 
+Commands of "trial":
   init      Write ${DIR}/trial.yml with a guess at how to run your tests
   find      Find past changes that make fair tasks, and save them in ${DIR}/tasks
               --count <n>      Tasks to find (default 10)
@@ -28,6 +32,9 @@ Usage: pilotline trial <command> [options]
               --max-total <n>  Start no run that could take the total above this many US dollars
               --yes            Do not ask before starting
   report    Print the latest report
+
+"setup" writes a GitHub Actions workflow that turns labeled issues into draft pull
+requests. It uses ${DIR}/trial.yml and the latest trial, and never replaces a file.
 `;
 
 class UsageError extends Error {}
@@ -170,22 +177,49 @@ async function run(repo: string, args: string[]) {
   if (results.runs.every((r) => r.status === "error")) process.exitCode = 1;
 }
 
-async function latest(repo: string) {
+async function latestResults(repo: string): Promise<TrialResults | undefined> {
   const dir = join(repo, DIR, "results");
   const names = existsSync(dir) ? (await readdir(dir)).sort() : [];
   const last = names.at(-1);
-  if (!last) throw new Error(`No results yet. Run "pilotline trial run" first.`);
-  console.log(report(JSON.parse(await readFile(join(dir, last, "results.json"), "utf8")) as TrialResults));
+  return last ? JSON.parse(await readFile(join(dir, last, "results.json"), "utf8")) as TrialResults : undefined;
+}
+
+async function latest(repo: string) {
+  const results = await latestResults(repo);
+  if (!results) throw new Error(`No results yet. Run "pilotline trial run" first.`);
+  console.log(report(results));
+}
+
+async function setup(repo: string) {
+  const config = await loadConfig(repo);
+  // The factory uses the same Claude Code version as the trial, so that an update cannot change it unnoticed.
+  const version = (await exec("claude", ["--version"]).catch(() => undefined))?.stdout.match(/^\d+\.\d+\.\d+/)?.[0];
+  const results = await latestResults(repo);
+  const files = await writeFactory(repo, config, version ?? "latest", results);
+  console.log(`Wrote the factory:\n${files.map((f) => `  ${f}`).join("\n")}\n`);
+  if (!results) console.log(`No trial results yet, so .github/factory/policy.md has no proven limits. Run "pilotline trial run" to get them.`);
+  if (!version) console.log("Claude Code is not installed here, so the factory uses its latest version. Set CLAUDE_CODE_VERSION in the workflow to pin it.");
+  console.log(`Next: check .github/factory/policy.md, then follow "Turn it on" in .github/factory/README.md. Nothing runs until you do.`);
+}
+
+async function repoRoot(): Promise<string> {
+  return (await git(["rev-parse", "--show-toplevel"]).catch(() => {
+    throw new Error("Run this inside a git repository.");
+  })).trim();
 }
 
 async function main() {
   const [area, command, ...args] = process.argv.slice(2);
   if (!area || area === "help" || area === "--help" || area === "-h") return console.log(HELP);
+  if (area === "setup") {
+    const rest = process.argv.slice(3);
+    if (rest.includes("--help")) return console.log(HELP);
+    parseArgs({ args: rest, options: {} });
+    return setup(await repoRoot());
+  }
   if (area !== "trial" || !["init", "find", "run", "report"].includes(command ?? "") ) throw new UsageError(HELP);
   if (args.includes("--help")) return console.log(HELP);
-  const repo = (await git(["rev-parse", "--show-toplevel"]).catch(() => {
-    throw new Error("Run this inside a git repository.");
-  })).trim();
+  const repo = await repoRoot();
   if (command === "init") {
     parseArgs({ args, options: {} });
     const { path, detected } = await initConfig(repo);

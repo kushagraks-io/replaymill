@@ -2,11 +2,11 @@
   "name": "pilotline",
   "version": "0.1.0",
   "private": true,
-  "description": "Test coding agents on your own repository's past changes before you let them work alone.",
+  "description": "Test coding agents on your own repository's past changes before you let them work alone, then set up a software factory.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": { "pilotline": "dist/cli.js" },
-  "files": ["dist"],
+  "files": ["dist", "templates"],
   "engines": { "node": ">=20" },
   "scripts": {
     "build": "rm -rf dist && tsc",

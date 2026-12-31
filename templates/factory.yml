@@ -1,0 +1,140 @@
+# The software factory: turns an issue into a draft pull request. A person merges.
+# It starts when someone adds the label "factory" to an issue. The steps are in .github/factory/factory.sh.
+#
+# No job has both an agent and permission to write to this repository,
+# and the project's code never runs in a job step that can see the Claude credential.
+name: Software factory
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+concurrency:
+  group: factory-${{ github.event.issue.number }}-${{ github.event.label.name }}
+
+env:
+  FACTORY_MODEL: {{model}}
+  # The planner, the builder and the reviewer each stop at about this amount in US dollars.
+  FACTORY_BUDGET_USD: "{{budget}}"
+  CLAUDE_CODE_VERSION: "{{claudeVersion}}"
+
+jobs:
+  plan:
+    if: github.event.label.name == 'factory'
+    runs-on: ubuntu-latest
+    timeout-minutes: {{agentMinutes}}
+    permissions:
+      contents: read
+    outputs:
+      ready: ${{ steps.plan.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+      - id: plan
+        run: bash .github/factory/factory.sh plan
+        env: &claude
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      - uses: actions/upload-artifact@v7
+        with: { name: plan, path: "${{ runner.temp }}/factory/plan" }
+
+  ask:
+    needs: plan
+    if: needs.plan.outputs.ready == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v8
+        with: { name: plan, path: "${{ runner.temp }}/factory/plan" }
+      - run: bash .github/factory/factory.sh ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: {{buildMinutes}}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v8
+        with: { name: plan, path: "${{ runner.temp }}/factory/plan" }
+      - run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+      - run: bash .github/factory/factory.sh build
+        env: *claude
+      - uses: actions/upload-artifact@v7
+        with: { name: build, path: "${{ runner.temp }}/factory/build" }
+
+  check:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: {{checkMinutes}}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v8
+        with: { name: build, path: "${{ runner.temp }}/factory/build" }
+      - run: bash .github/factory/factory.sh check
+
+  review:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: {{agentMinutes}}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v8
+        with: { name: plan, path: "${{ runner.temp }}/factory/plan" }
+      - uses: actions/download-artifact@v8
+        with: { name: build, path: "${{ runner.temp }}/factory/build" }
+      - run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+      - run: bash .github/factory/factory.sh review
+        env: *claude
+      - uses: actions/upload-artifact@v7
+        with: { name: review, path: "${{ runner.temp }}/factory/review" }
+
+  publish:
+    needs: review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: "${{ runner.temp }}/factory" }
+      - run: bash .github/factory/factory.sh publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  report-failure:
+    needs: [plan, ask, build, check, review, publish]
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: bash .github/factory/factory.sh failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULTS: ${{ toJSON(needs) }}
