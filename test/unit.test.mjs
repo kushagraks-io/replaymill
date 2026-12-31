@@ -71,6 +71,7 @@ test("the report warns when tasks are too easy", () => {
   assert.match(report({ ...t, runs: runs(5) }), /too easy/);
   assert.doesNotMatch(report({ ...t, runs: runs(5, { review: { ...ok, wouldMerge: false } }) }), /too easy/);
   assert.match(report({ ...t, runs: runs(1, { costUsd: undefined }) }), /cost of some runs is unknown/);
+  assert.match(report({ ...t, runs: runs(1, { costUsd: 0.1, costUnknown: true }) }), /cost of some runs is unknown/);
 });
 
 test("failures names the failing tests, not the last line", () => {

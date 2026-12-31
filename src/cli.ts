@@ -165,9 +165,17 @@ async function run(repo: string, args: string[]) {
       return;
     }
     committed += perRun;
-    const r: RunResult = await runTask(repo, config, task, attempt, outDir);
-    // An unknown cost keeps its whole reservation.
-    if (r.costUsd !== undefined) committed += r.costUsd - perRun;
+    let retried = 0;
+    const r: RunResult = await runTask(repo, config, task, attempt, outDir, {
+      // Adding what the failed try used keeps the whole reservation free for the next one.
+      allow: (charge) => {
+        if (committed + charge > maxTotal + 1e-9) return false;
+        committed += charge;
+        retried += charge;
+        return true;
+      },
+    });
+    committed += r.charge - perRun - retried;
     errorsInARow = r.status === "error" ? errorsInARow + 1 : 0;
     results.runs.push(r);
     console.log(`  ${r.status.padEnd(6)} ${r.task} #${r.attempt}${r.costUsd === undefined ? "" : ` $${r.costUsd.toFixed(2)}`}${r.detail ? `: ${r.detail.replace(/\s+/g, " ").slice(0, 200)}` : ""}`);

@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { runAgent, reviewChange, type Review } from "./agent.js";
 import { globs, type Config } from "./config.js";
 import { git, Snapshots, type FileChange } from "./git.js";
@@ -16,6 +17,10 @@ export interface RunResult {
   status: "passed" | "failed" | "error";
   detail?: string;
   costUsd?: number;
+  /** At least one try reported no cost, so costUsd is too low. */
+  costUnknown?: boolean;
+  /** What counts against the spending limit: each try's cost, or the budget for one run if unknown. */
+  charge: number;
   minutes: number;
   turns?: number;
   review?: Review;
@@ -69,21 +74,51 @@ export async function verifyTask(repo: string, config: Config, commit: string): 
   }
 }
 
+/** The waits before the second and third try after a temporary error. */
+const RETRY_WAITS = [30_000, 120_000];
+
+export interface Retry {
+  /** Says whether there is room for another try after one that used this much. */
+  allow(charge: number): boolean;
+  wait?(ms: number): Promise<unknown>;
+}
+
 export async function runTask(
-  repo: string, config: Config, task: Task, attempt: number, outDir: string,
+  repo: string, config: Config, task: Task, attempt: number, outDir: string, retry: Retry = { allow: () => true },
 ): Promise<RunResult> {
-  const dir = await workspace();
+  let dir: string | undefined;
   const started = Date.now();
   const result: RunResult = {
     task: task.id, type: task.type, size: task.size, attempt,
-    status: "error", minutes: 0, extraFiles: [], agentLines: 0, originalLines: 0,
+    status: "error", charge: 0, minutes: 0, extraFiles: [], agentLines: 0, originalLines: 0,
+  };
+  const withRetries = async <T extends { costUsd?: number; retryable?: boolean; notRun?: boolean }>(once: () => Promise<T>) => {
+    for (let tries = 0; ; tries++) {
+      const r = await once().catch((e: unknown) => {
+        // The agent may have spent money before this, so count the whole budget.
+        result.charge += config.budgetPerRunUsd;
+        result.costUnknown = true;
+        throw e;
+      });
+      if (r.notRun) return r;
+      const charge = r.costUsd ?? config.budgetPerRunUsd;
+      result.charge += charge;
+      if (r.costUsd === undefined) result.costUnknown = true;
+      else result.costUsd = (result.costUsd ?? 0) + r.costUsd;
+      const ms = RETRY_WAITS[tries];
+      if (!r.retryable || ms === undefined || !retry.allow(charge)) return r;
+      await (retry.wait ?? sleep)(ms);
+    }
   };
   const save = (name: string, text: string) => writeFile(join(outDir, `${task.id}-${attempt}.${name}`), text);
   const isTest = globs(config.tests);
   const isIgnored = globs(config.ignore);
   const codeOnly = (files: FileChange[]) => files.filter((f) => !isTest(f.path) && !isIgnored(f.path));
   const lines = (files: FileChange[]) => files.reduce((n, f) => n + f.lines, 0);
-  try {
+  /** Runs the agent in a clean copy, so that no try sees what an earlier one left. */
+  const tryAgent = async () => {
+    if (dir) await remove(dir);
+    dir = await workspace();
     const snaps = await Snapshots.create(repo, dir);
     const { before, after } = await trees(repo, task.commit);
     const work = join(dir, "work");
@@ -98,10 +133,14 @@ export async function runTask(
     const agentStarted = Date.now();
     const agent = await runAgent(config, task.request, work, script);
     await box.stop();
-    result.minutes = (Date.now() - agentStarted) / 60_000;
-    result.costUsd = agent.costUsd;
+    result.minutes += (Date.now() - agentStarted) / 60_000;
     result.turns = agent.turns;
     await save("agent.txt", agent.raw);
+    return { ...agent, dir, snaps, before, after, work, base };
+  };
+  try {
+    const agent = await withRetries(tryAgent);
+    const { snaps, before, after, work, base } = agent;
 
     const done = await snaps.capture(work);
     const diff = await snaps.diff(base, done);
@@ -122,7 +161,7 @@ export async function runTask(
 
     // Score in a clean copy, so that nothing the agent left behind can affect the result.
     const scored = await snaps.overlay(done, after, isTest);
-    const test = await testTree(config, snaps, scored, join(dir, "score"));
+    const test = await testTree(config, snaps, scored, join(agent.dir, "score"));
     await save("tests.txt", tail(test, 2000));
     result.status = test.code === 0 ? "passed" : "failed";
     if (test.timedOut) result.detail = "tests hit the time limit";
@@ -130,10 +169,9 @@ export async function runTask(
     if (agent.problem) result.detail = [agent.problem, result.detail].filter(Boolean).join("; ");
 
     if (result.status === "passed" && config.review && config.agent.type === "claude") {
-      const r = await reviewChange(config, task.request, diff, dir);
+      const r = await withRetries(() => reviewChange(config, task.request, diff, agent.dir));
       result.review = r.review;
       result.reviewProblem = r.problem;
-      if (r.costUsd !== undefined) result.costUsd = (result.costUsd ?? 0) + r.costUsd;
     }
     return result;
   } catch (e) {
@@ -142,6 +180,6 @@ export async function runTask(
     return result;
   } finally {
     if (!result.minutes) result.minutes = (Date.now() - started) / 60_000;
-    await remove(dir);
+    if (dir) await remove(dir);
   }
 }

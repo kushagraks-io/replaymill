@@ -4,6 +4,9 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
+import { loadConfig } from "../dist/config.js";
+import { loadTasks } from "../dist/tasks.js";
+import { runTask } from "../dist/trial.js";
 
 const CLI = resolve("dist/cli.js");
 let root, repo, env;
@@ -189,6 +192,105 @@ test("a trial stops after repeated errors", () => {
     assert.equal(r.status, 1);
     assert.equal(results().runs.length, 3);
     assert.match(r.stdout, /3 runs in a row had errors/);
+  } finally {
+    env = saved;
+  }
+});
+
+/** Calls runTask here, with the fake claude and waits that take no time. */
+const runDirect = async (agent, review = "exit 1", extra = "", allow = () => true) => {
+  const fake = fakeClaude({ agent, review });
+  config(`budgetPerRunUsd: 0.5\n${extra}`);
+  for (const f of ["agent-calls", "review-calls", "leftovers"]) rmSync(join(root, f), { force: true });
+  const saved = { PATH: process.env.PATH, XDG_CACHE_HOME: process.env.XDG_CACHE_HOME };
+  Object.assign(process.env, { PATH: fake.PATH, XDG_CACHE_HOME: join(root, "cache") });
+  const out = mkdtempSync(join(root, "out-"));
+  const waits = [];
+  try {
+    const [task] = await loadTasks(repo, ["pr-2"]);
+    const run = await runTask(repo, await loadConfig(repo), task, 1, out, { allow, wait: async (ms) => waits.push(ms) });
+    return { run, waits };
+  } finally {
+    Object.assign(process.env, saved);
+  }
+};
+const calls = (name) => (existsSync(join(root, name)) ? readFileSync(join(root, name), "utf8").trim().split("\n").length : 0);
+const counted = (name, script) => `echo x >> "${root}/${name}"; n=$(wc -l < "${root}/${name}"); ${script}`;
+const say = (json, code = 0) => `echo '${JSON.stringify(json)}'; exit ${code}`;
+const apiError = (result, more) => say({ is_error: true, result, ...more }, 1);
+const done = say({ subtype: "success", total_cost_usd: 0.2 });
+const approve = say({ total_cost_usd: 0.05, structured_output: { withinRequest: true, wouldMerge: true, notes: "" } });
+
+test("after a temporary error, the agent starts again from a clean copy", async () => {
+  const { run, waits } = await runDirect(counted("agent-calls", `ls src >> "${root}/leftovers"
+if [ $n -lt 3 ]; then echo x > src/leftover; ${apiError("API Error: 529 Overloaded", { total_cost_usd: 0.1 })}; fi
+${FIX.trim()}; ${done}`), approve);
+  assert.equal(run.status, "passed", run.detail);
+  assert.deepEqual(waits, [30_000, 120_000]);
+  assert.ok(Math.abs(run.costUsd - 0.45) < 1e-9);
+  assert.equal(run.costUnknown, undefined);
+  assert.deepEqual(run.extraFiles, []);
+  assert.doesNotMatch(readFileSync(join(root, "leftovers"), "utf8"), /leftover/);
+  assert.deepEqual(readdirSync(join(root, "cache/pilotline")), []);
+});
+
+test("a lasting temporary error stops after 3 tries", async () => {
+  for (const agent of [
+    apiError("API Error: Connection error."),
+    apiError("Something else", { api_error_status: 503 }),
+    "echo 'API Error: 429 rate_limit_error' >&2; exit 1",
+    "echo 'Error: connect ECONNRESET 1.2.3.4:443' >&2; exit 1",
+  ]) {
+    const { run } = await runDirect(counted("agent-calls", agent));
+    assert.equal(calls("agent-calls"), 3, agent);
+    assert.equal(run.status, "error");
+    assert.equal(run.charge, 1.5);
+    assert.equal(run.costUnknown, true);
+  }
+});
+
+test("other failures are not tried again", async () => {
+  const cases = [
+    [say({ subtype: "error_max_budget_usd", is_error: true, total_cost_usd: 0.5 }, 1)],
+    [apiError("API Error: 401 authentication_error", { api_error_status: 401 })],
+    [apiError("API Error: 403 forbidden")],
+    [apiError("Please run /login")],
+    [apiError("The test expects status 500 when the network is down")],
+    [`${apiError("API Error: 529", {}).replace("exit 1", "sleep 5")}`, "agentTimeoutMinutes: 0.01"],
+    [`echo x > src/extra.mjs; ${done}`],
+  ];
+  for (const [agent, extra] of cases) {
+    const { waits } = await runDirect(counted("agent-calls", agent), undefined, extra);
+    assert.deepEqual([calls("agent-calls"), waits], [1, []], agent);
+  }
+  writeFileSync(join(root, "agent.sh"), "echo 'API Error: 529' >&2; exit 1");
+  const { waits } = await runDirect("exit 1", undefined, `agent: { type: custom, command: "sh ${join(root, "agent.sh")}" }`);
+  assert.deepEqual(waits, []);
+});
+
+test("a run that breaks counts as a full run, because its cost is unknown", async () => {
+  const { run, waits } = await runDirect(`rm -rf "${root}"/out-*; ${done}`);
+  assert.deepEqual([run.status, run.charge, run.costUnknown, waits], ["error", 0.5, true, []], run.detail);
+});
+
+test("the reviewer tries again without running the agent again", async () => {
+  const { run, waits } = await runDirect(counted("agent-calls", `${FIX.trim()}; ${done}`),
+    counted("review-calls", `if [ $n -lt 2 ]; then ${apiError("API Error: 500 api_error")}; fi; ${approve}`));
+  assert.deepEqual([calls("agent-calls"), calls("review-calls"), waits], [1, 2, [30_000]]);
+  assert.equal(run.review.wouldMerge, true);
+  assert.equal(run.costUnknown, true);
+  assert.equal(run.charge, 0.75);
+});
+
+test("a retry needs room under --max-total, and an unknown cost counts as a full run", () => {
+  const saved = env;
+  env = fakeClaude({ agent: counted("agent-calls", "echo 'API Error: 529' >&2; exit 1"), review: "exit 1" });
+  config("budgetPerRunUsd: 0.5\nreview: false");
+  rmSync(join(root, "agent-calls"), { force: true });
+  try {
+    const r = cli("run", "--yes", "--max-total", "0.9");
+    assert.equal(results().runs.length, 1, r.all);
+    assert.equal(calls("agent-calls"), 1);
   } finally {
     env = saved;
   }

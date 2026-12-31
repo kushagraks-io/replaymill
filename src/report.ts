@@ -63,7 +63,7 @@ export function report(t: TrialResults): string {
   }
   if (errors) warnings.push(`${errors} run(s) could not be judged and are left out of the suggestions.`);
   if (t.skipped) warnings.push(`${t.skipped} run(s) were not started because ${t.skipReason ?? "the trial stopped early"}.`);
-  if (known.length < t.runs.length) warnings.push("The cost of some runs is unknown, so the total is too low.");
+  if (known.length < t.runs.length || t.runs.some((r) => r.costUnknown)) warnings.push("The cost of some runs is unknown, so the total is too low.");
 
   const detail = t.runs.map((r) => {
     const notes = [
