@@ -17,7 +17,11 @@ It can then set up a software factory on GitHub or GitLab: a workflow that turns
 
 ## Install
 
-Replaymill is not on npm yet, so build it from the source:
+```sh
+npm install -g replaymill
+```
+
+To build it from the source instead:
 
 ```sh
 git clone https://github.com/mkumm14/replaymill
