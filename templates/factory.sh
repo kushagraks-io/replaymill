@@ -62,7 +62,7 @@ save_cost() { jq '.total_cost_usd // 0' "$tmp/reply.json" > "$out/$1/cost"; }
 refuse_protected() {
   if [ -n "$1" ]; then
     printf '%s\n' "$1" | show
-    die "The change touches .github or .pilotline, which the factory may not edit."
+    die "The change touches .github or .replaymill, which the factory may not edit."
   fi
 }
 
@@ -104,7 +104,7 @@ build() {
 
   after=$(snapshot)
   [ "$before" != "$after" ] || { jq -r .result "$tmp/reply.json" | show; die "The agent changed nothing. Its answer is above."; }
-  refuse_protected "$(g diff --no-renames --name-only "$before" "$after" -- .github .pilotline)"
+  refuse_protected "$(g diff --no-renames --name-only "$before" "$after" -- .github .replaymill)"
   g diff --binary --no-ext-diff --no-textconv "$before" "$after" > "$out/build/change.patch"
 }
 
@@ -130,7 +130,7 @@ review() {
 publish() {
   cd "$repo"
   git apply --index --whitespace=nowarn "$out/build/change.patch"
-  refuse_protected "$(git diff --cached --no-renames --name-only -- .github .pilotline)"
+  refuse_protected "$(git diff --cached --no-renames --name-only -- .github .replaymill)"
   branch=factory/issue-$issue-$GITHUB_RUN_ID-${GITHUB_RUN_ATTEMPT:-1}
   title=$(jq -r .issue.title "$GITHUB_EVENT_PATH")
   git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \

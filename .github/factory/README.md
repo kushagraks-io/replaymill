@@ -23,7 +23,8 @@ You need admin access to the repository.
 
 - **Cost:** each issue uses up to three agent runs. Each stops at about $1, so an issue costs about $3 at most. You also use GitHub Actions minutes.
 - **Who can start it:** anyone who can add labels. Read an issue before you label it, because its text goes to the agents.
+- **Public repositories:** anyone can write an issue and read the factory's logs. Do not add the label `factory` to an issue template, because then anyone could start the factory and spend your money.
 - **Your other checks:** GitHub does not start most workflows for pull requests that a workflow opens. Close and reopen the pull request to start them.
 - **The test image:** GitHub must be able to download `node:22`. An image that exists only on your computer does not work.
-- **Limits:** the factory cannot change `.github` or `.pilotline`. The model, budget and Claude Code version are at the top of `.github/workflows/factory.yml`.
-- **To remove it:** delete this folder and `.github/workflows/factory.yml`. Pilotline is not needed to run the factory.
+- **Limits:** the factory cannot change `.github` or `.replaymill`. The model, budget and Claude Code version are at the top of `.github/workflows/factory.yml`.
+- **To remove it:** delete this folder and `.github/workflows/factory.yml`. Replaymill is not needed to run the factory.

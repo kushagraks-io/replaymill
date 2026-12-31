@@ -1,4 +1,4 @@
-# How Pilotline runs this repository's tests and the agent.
+# How Replaymill runs this repository's tests and the agent.
 # Check "setup" and "test" before you start: they are guesses.
 
 # Runs once in every working copy, with network access.

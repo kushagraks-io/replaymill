@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "yaml";
 
-export const DIR = ".pilotline";
+export const DIR = ".replaymill";
 
 export interface Config {
   /** Globs for test files. The original versions are hidden from the agent. */
@@ -80,7 +80,7 @@ export async function initConfig(repo: string): Promise<{ path: string; detected
   if (existsSync(path)) throw new Error(`${path} already exists. Edit it, or delete it to start again.`);
   const preset = PRESETS.find((p) => existsSync(join(repo, p.file)));
   const q = JSON.stringify;
-  const text = `# How Pilotline runs this repository's tests and the agent.
+  const text = `# How Replaymill runs this repository's tests and the agent.
 # Check "setup" and "test" before you start: they are guesses.
 
 # Runs once in every working copy, with network access.
@@ -127,7 +127,7 @@ testTimeoutMinutes: ${DEFAULTS.testTimeoutMinutes}
 
 export async function loadConfig(repo: string): Promise<Config> {
   const path = join(repo, DIR, "trial.yml");
-  if (!existsSync(path)) throw new Error(`No ${DIR}/trial.yml here. Run "pilotline trial init" first.`);
+  if (!existsSync(path)) throw new Error(`No ${DIR}/trial.yml here. Run "replaymill trial init" first.`);
   const raw = (parse(await readFile(path, "utf8")) ?? {}) as Partial<Config>;
   const known = new Set([...Object.keys(DEFAULTS), "setup", "test"]);
   const unknown = Object.keys(raw).filter((k) => !known.has(k));

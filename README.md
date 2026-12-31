@@ -1,12 +1,12 @@
-# Pilotline
+# Replaymill
 
-Find out what a coding agent can do alone in your repository, before you let it.
+Test AI coding agents on your own past changes, then set up a software factory with limits based on the results.
 
-Pilotline takes changes that your team already made, gives the same requests to an agent, and checks its work with the tests your team wrote. It then reports how the agent did by type and size of work.
+Replaymill takes changes that your team already made, gives the same requests to an agent, and checks its work with the tests your team wrote. It then reports how the agent did by type and size of work.
 
 It can then set up a software factory: a GitHub Actions workflow that turns issues into draft pull requests, with limits based on the trial.
 
-> **Status:** early. The `trial` command has been used on one real project. The factory from `setup` has handled two issues on GitHub: it built a clear one, and asked about a vague one. The name is provisional.
+> **Status:** early. The `trial` command has been used on one real project. The factory from `setup` has built two small features in this repository, for $0.26 and $0.65. One of them needed a fix by a person before it was merged.
 
 ## What you need
 
@@ -17,9 +17,11 @@ It can then set up a software factory: a GitHub Actions workflow that turns issu
 
 ## Install
 
-Pilotline is not on npm yet. From this folder:
+Replaymill is not on npm yet, so build it from the source:
 
 ```sh
+git clone https://github.com/mkumm14/replaymill
+cd replaymill
 npm install
 npm run build
 npm link
@@ -30,31 +32,31 @@ npm link
 In the repository you want to test:
 
 ```sh
-pilotline trial init     # writes .pilotline/trial.yml
-pilotline trial find     # finds fair tasks among past changes
-pilotline trial run      # runs the agent, after asking you
-pilotline trial report   # prints the latest report again
+replaymill trial init     # writes .replaymill/trial.yml
+replaymill trial find     # finds fair tasks among past changes
+replaymill trial run      # runs the agent, after asking you
+replaymill trial report   # prints the latest report again
 ```
 
-1. **After `init`, check `setup` and `test`** in `.pilotline/trial.yml`. They are guesses. `setup` must install dependencies inside the working copy, because each run starts from a clean one.
-2. **After `find`, edit each request** in `.pilotline/tasks`. Drafts come from commit messages and are often too vague, or give away the solution. State any exact output, name or timing that the tests expect, then set `reviewed: true`.
+1. **After `init`, check `setup` and `test`** in `.replaymill/trial.yml`. They are guesses. `setup` must install dependencies inside the working copy, because each run starts from a clean one.
+2. **After `find`, edit each request** in `.replaymill/tasks`. Drafts come from commit messages and are often too vague, or give away the solution. State any exact output, name or timing that the tests expect, then set `reviewed: true`.
 3. **Before `run`, look at the limit it prints.** Runs cost real money or use up your plan. `--max-total 10` starts no run that could take the total above about $10.
 
-If Claude Code hits a rate limit, an overloaded or failing server or a network error during `run`, Pilotline tries again up to 2 times, after 30 seconds and then 2 minutes. This covers the agent and the reviewer. Each agent try starts from a clean copy, and the run's cost includes every try. A retry happens only if the spending limit has room for it.
+If Claude Code hits a rate limit, an overloaded or failing server or a network error during `run`, Replaymill tries again up to 2 times, after 30 seconds and then 2 minutes. This covers the agent and the reviewer. Each agent try starts from a clean copy, and the run's cost includes every try. A retry happens only if the spending limit has room for it.
 
 `find` keeps a change only if its tests fail on the old code and pass on the new code. It mixes small, medium and large changes, because easy tasks alone show little. To choose the changes yourself, use `--commit <id>`, once for each change.
 
 ## Set up the factory
 
 ```sh
-pilotline setup
+replaymill setup
 ```
 
 This writes `.github/workflows/factory.yml` and the folder `.github/factory`, and never replaces a file. Nothing runs until you add a secret and a label, as the README in that folder explains.
 
 An issue with the label `factory` then goes through five steps: plan, build, check, review and draft pull request. The planner refuses types of work that did badly in your trial, and asks on the issue when the request leaves something out. A person merges.
 
-The factory is plain files in your repository, so it keeps working without Pilotline. It needs GitHub, Claude Code and `isolation: docker`. The trial tests the build and review steps in a similar form, but not the planner.
+The factory is plain files in your repository, so it keeps working without Replaymill. It needs GitHub, Claude Code and `isolation: docker`. The trial tests the build and review steps in a similar form, but not the planner.
 
 ## How a run works
 
@@ -82,7 +84,7 @@ agent:
   command: my-agent --some-flag
 ```
 
-The command starts in the working copy with the request on standard input. The path of the script that runs the tests is in `PILOTLINE_TEST`. Pilotline does not restrict a custom agent, cannot see what it costs, and does not run the second review for it.
+The command starts in the working copy with the request on standard input. The path of the script that runs the tests is in `REPLAYMILL_TEST`. Replaymill does not restrict a custom agent, cannot see what it costs, and does not run the second review for it.
 
 ## Safety
 
@@ -90,13 +92,15 @@ The command starts in the working copy with the request on standard input. The p
 - With `isolation: local`, that code runs directly on your computer. Use it only for code you trust.
 - Claude Code itself runs on your computer, not in a container. It is limited to editing the working copy and running the test script.
 - The limit for each run is enforced by Claude Code and can be passed by a small amount.
-- Pilotline sends nothing anywhere itself. Your agent sends code to its model provider.
+- Replaymill sends nothing anywhere itself. Your agent sends code to its model provider.
 
 ## Develop
 
 ```sh
 npm test   # uses stand-in agents, so it costs nothing
 ```
+
+Issues and pull requests are welcome. Please describe what you ran and what you expected. To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## License
 

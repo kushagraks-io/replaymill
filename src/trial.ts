@@ -33,9 +33,9 @@ export interface RunResult {
 
 /** Working copies live outside the repository, so that the agent cannot walk up into it. */
 async function workspace(): Promise<string> {
-  let base = join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "pilotline");
+  let base = join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "replaymill");
   // The agent may run only one exact command, the path of the test script, so that path cannot need quotes.
-  if (/[^\w./-]/.test(base)) base = join(tmpdir(), "pilotline");
+  if (/[^\w./-]/.test(base)) base = join(tmpdir(), "replaymill");
   await mkdir(base, { recursive: true });
   return mkdtemp(join(base, "run-"));
 }

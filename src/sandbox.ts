@@ -7,7 +7,7 @@ export const sh = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 
 /** Runs the project's own commands, in Docker unless the config says otherwise. */
 export class Sandbox {
-  readonly label = `pilotline=${randomUUID()}`;
+  readonly label = `replaymill=${randomUUID()}`;
 
   constructor(private config: Config, private dir: string) {}
 
