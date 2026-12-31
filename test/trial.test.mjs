@@ -66,6 +66,17 @@ test("find keeps only changes whose tests fail before and pass after", () => {
   assert.match(readFileSync(join(repo, ".pilotline/tasks/pr-2.yml"), "utf8"), /type: bug fix[\s\S]*reviewed: false/);
 });
 
+test("find --commit checks only the named change", () => {
+  const r = cli("find", "--commit", "0000000");
+  assert.equal(r.status, 1, r.all);
+  assert.match(r.stderr, /Not among the changes to code and tests: 0000000/);
+  rmSync(join(repo, ".pilotline/tasks/pr-2.yml"));
+  const id = execFileSync("git", ["-C", repo, "log", "--format=%h", "--grep=#2", "-1"], { encoding: "utf8" }).trim();
+  const ok = cli("find", "--commit", id);
+  assert.equal(ok.status, 0, ok.all);
+  assert.match(ok.stdout, /Saved 1 task\(s\) after checking 1/);
+});
+
 test("a correct change passes, and the agent sees no history or original tests", () => {
   custom(`cat > "${root}/prompt"; ls -a > "${root}/seen"; cat tests/run.mjs >> "${root}/seen"; git log > "${root}/log" 2>&1
 "$PILOTLINE_TEST" || exit 9\n${FIX}`);

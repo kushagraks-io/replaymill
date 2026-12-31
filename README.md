@@ -38,7 +38,7 @@ pilotline trial report   # prints the latest report again
 2. **After `find`, edit each request** in `.pilotline/tasks`. Drafts come from commit messages and are often too vague, or give away the solution. State any exact output that the tests expect, then set `reviewed: true`.
 3. **Before `run`, look at the limit it prints.** Runs cost real money or use up your plan. `--max-total 10` starts no run that could take the total above about $10.
 
-`find` keeps a change only if its tests fail on the old code and pass on the new code. It mixes small, medium and large changes, because easy tasks alone show little.
+`find` keeps a change only if its tests fail on the old code and pass on the new code. It mixes small, medium and large changes, because easy tasks alone show little. To choose the changes yourself, use `--commit <id>`, once for each change.
 
 ## How a run works
 

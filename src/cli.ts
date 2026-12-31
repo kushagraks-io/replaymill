@@ -19,6 +19,7 @@ Usage: pilotline trial <command> [options]
   find      Find past changes that make fair tasks, and save them in ${DIR}/tasks
               --count <n>      Tasks to find (default 10)
               --scan <n>       Past commits to look through (default 500)
+              --commit <id>    Check only this commit. Can be repeated
               --parallel <n>   Changes to check at once (default 3)
   run       Run the agent on the saved tasks. Asks before it spends money
               --task <id>      Run only this task. Can be repeated
@@ -56,14 +57,21 @@ async function checkTools(config: Config, agent: boolean) {
 }
 
 async function find(repo: string, args: string[]) {
-  const { values } = parseArgs({ args, options: { count: { type: "string" }, scan: { type: "string" }, parallel: { type: "string" } } });
-  const want = count(values.count, 10, "count");
+  const { values } = parseArgs({ args, options: {
+    count: { type: "string" }, scan: { type: "string" }, commit: { type: "string", multiple: true }, parallel: { type: "string" },
+  } });
+  const want = count(values.count, values.commit?.length ?? 10, "count");
   const parallel = count(values.parallel, 3, "parallel");
   const config = await loadConfig(repo);
   await checkTools(config, false);
-  const all = await candidates(repo, config, count(values.scan, 500, "scan"));
+  let all = await candidates(repo, config, count(values.scan, 500, "scan"));
+  if (values.commit) {
+    const missing = values.commit.filter((id) => !all.some((c) => c.commit.startsWith(id)));
+    if (missing.length) throw new Error(`Not among the changes to code and tests: ${missing.join(", ")}`);
+    all = all.filter((c) => values.commit!.some((id) => c.commit.startsWith(id)));
+  }
   const fresh = spread(all).filter((c) => !taskExists(repo, toTask(c).id));
-  console.log(`${all.length} past changes touched both code and tests. Checking up to ${want}...`);
+  console.log(`${all.length} past change(s) touched both code and tests. Checking up to ${want}...`);
   let saved = 0;
   let checked = 0;
   while (saved < want && fresh.length) {
