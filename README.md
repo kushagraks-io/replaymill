@@ -6,7 +6,7 @@ Pilotline takes changes that your team already made, gives the same requests to 
 
 It can then set up a software factory: a GitHub Actions workflow that turns issues into draft pull requests, with limits based on the trial.
 
-> **Status:** early. The `trial` command has been used on one real project. The factory from `setup` has handled two issues on GitHub: it built a clear one, and asked about a vague one. The name is provisional.
+> **Status:** early. The `trial` command has been used on one real project. The factory from `setup` has built two small features in this repository, for $0.26 and $0.65. One of them needed a fix by a person before it was merged. The name is provisional.
 
 ## What you need
 
@@ -17,9 +17,11 @@ It can then set up a software factory: a GitHub Actions workflow that turns issu
 
 ## Install
 
-Pilotline is not on npm yet. From this folder:
+Pilotline is not on npm yet, so build it from the source:
 
 ```sh
+git clone https://github.com/mkumm14/pilotline
+cd pilotline
 npm install
 npm run build
 npm link
@@ -97,6 +99,8 @@ The command starts in the working copy with the request on standard input. The p
 ```sh
 npm test   # uses stand-in agents, so it costs nothing
 ```
+
+Issues and pull requests are welcome. Please describe what you ran and what you expected. To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## License
 
